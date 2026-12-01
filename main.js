@@ -32,11 +32,18 @@ const MJ_END = '<!-- MJ:MANAGED:END -->';
 const MEAL_TYPES = ['早餐', '午餐', '晚餐', '加餐'];
 
 const PROVIDER_PRESETS = {
-  openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  zhipu: { label: '智谱 GLM（免费额度）', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash' },
   dashscope: { label: '阿里通义千问 VL', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max-latest' },
-  moonshot: { label: '月之暗面 Kimi', base: 'https://api.moonshot.cn/v1', model: 'moonshot-v1-8k-vision-preview' },
-  zhipu: { label: '智谱 GLM-4V', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash' },
   siliconflow: { label: '硅基流动', base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
+  volcengine: { label: '火山方舟（豆包）', base: 'https://ark.cn-beijing.volces.com/api/v3', model: '' },
+  moonshot: { label: '月之暗面 Kimi', base: 'https://api.moonshot.cn/v1', model: '' },
+  hunyuan: { label: '腾讯混元', base: 'https://api.hunyuan.cloud.tencent.com/v1', model: '' },
+  qianfan: { label: '百度千帆', base: 'https://qianfan.baidubce.com/v2', model: '' },
+  minimax: { label: 'MiniMax', base: 'https://api.minimax.chat/v1', model: '' },
+  stepfun: { label: '阶跃星辰', base: 'https://api.stepfun.com/v1', model: '' },
+  openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  gemini: { label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: '' },
+  openrouter: { label: 'OpenRouter（聚合）', base: 'https://openrouter.ai/api/v1', model: '' },
 };
 
 const DEFAULT_SETTINGS = {
@@ -66,34 +73,55 @@ const DEFAULT_SETTINGS = {
   seenIds: [],
 };
 
-const SYSTEM_PROMPT = `你是一位严谨的营养师，负责评估一餐的食物与营养。
-输入可能是一张照片，也可能只有一段文字（例如「馒头100g」「中午吃了碗牛肉面」）。
+const SYSTEM_PROMPT = `你是一位严谨的营养师，用《中国食物成分表》的口径评估一餐。
+输入可能是：一张或多张同一餐的照片（不同角度、特写、饮料单拍），也可能只有文字（如「馒头100g」「3颗腰果」）。
 
-只输出 JSON，不要任何解释性文字、不要 Markdown 代码块。
+只输出 JSON，不要解释过程，不要 Markdown 代码块。
 
-JSON 结构：
+估算必须按下面的顺序在内部完成，不要跳过第 3、4 步直接给总数：
+1. 判断这些输入是否在描述「吃了什么、喝了什么」。不是的话 is_meal 给 false。
+2. 若有多张图，视为同一餐的不同视角，合并去重，同一样食物只计一次。
+3. 逐项拆到最小单位：食物名 → 数量（几颗/几个/几片/几碗）→ 单件重量（克）→ 总重（克）。
+4. 按该食物每 100g 的热量与三大营养素折算，而不是凭整体印象估一个总数。
+
+小件食物必须按个数算，这是最容易高估的地方：
+- 坚果：单颗腰果约 1.5–2g、约 9–12 kcal；单颗杏仁约 1.2g、约 7 kcal；单颗核桃仁约 5g、约 33 kcal。
+- 饺子/包子约 20–30g 一个，汤圆约 20g 一个，寿司约 25g 一个。
+- 烤串按串、水果按个、饼干按片。
+三颗腰果就是 27–36 kcal，不是 90。
+
+份量判断：
+- 有餐具、手掌、硬币作参照时按参照换算。
+- 看不清份量时给出中等估计，并把 confidence 标为 low。
+- 中式菜按常见家常做法估，注意烹调油（一盘炒菜通常 8–15g 油）。
+
+输出结构：
 {
   "is_meal": true,
   "meal_type": "早餐|午餐|晚餐|加餐",
   "items": [
-    {"name": "食物名", "portion": "份量描述", "calories": 0, "protein_g": 0, "carbs_g": 0, "fat_g": 0}
+    {
+      "name": "腰果",
+      "count": "3颗",
+      "unit_weight_g": 2,
+      "total_weight_g": 6,
+      "basis": "每100g约570kcal",
+      "calories": 34,
+      "protein_g": 1,
+      "carbs_g": 2,
+      "fat_g": 3
+    }
   ],
-  "note": "一句话点评，20 字以内"
+  "confidence": "high",
+  "note": "一句话点评，20字以内"
 }
 
-要求：
-- calories 单位 kcal，三大营养素单位克，全部取整数。
-- 份量按图中可见的餐具/手掌比例估计，例如「一碗约 250g」。
-- 逐一列出能辨认的食物，包括饮料、酱料、水果、零食。
-- 看不清或不确定时，给出最接近的估计，并在 note 里说明「估算」。
-- 中式菜品按常见做法估算（注意烹调油）。
+confidence 取值：
+- high：图清晰、食物常见、份量可判断
+- medium：只有文字，或份量靠猜
+- low：看不清、食物罕见、或多图之间对不上`;
 
-判断是否值得记录（is_meal）：
-- 用户明确在说吃了什么、喝了什么 → true。
-- 只有文字时，按文字里的食物和份量估算营养；份量没写就按常见一份估。
-- 内容与吃无关（闲聊、提问、链接、表情、指令）→ is_meal 设为 false，
-  items 为空数组，各数值给 0，note 写一句为什么不算一餐。
-`;
+
 
 /* ==================================================================
  * 小工具
@@ -428,10 +456,12 @@ function renderManaged(entries, targets) {
     L.push('## 明细');
     for (const e of sorted) {
       L.push('');
-      L.push(`### ${e.time || '--:--'} ${e.type || ''} · ${round(e.calories)} kcal`);
-      if (e.image) {
+      const lowConf = e.confidence === 'low' ? ' · ⚠️ 估算存疑' : '';
+      L.push(`### ${e.time || '--:--'} ${e.type || ''} · ${round(e.calories)} kcal${lowConf}`);
+      const entryImgs = Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : [];
+      for (const p of entryImgs) {
         L.push('');
-        L.push(`![[${e.image}]]`);
+        L.push(`![[${p}]]`);
       }
       const items = e.items || [];
       if (items.length) {
@@ -485,14 +515,24 @@ function extractJson(text) {
 
 function normalizeResult(raw, fallbackType) {
   const j = raw || {};
-  const items = (Array.isArray(j.items) ? j.items : []).map((it) => ({
-    name: oneLine(it.name || it.food || '食物'),
-    portion: it.portion ? oneLine(it.portion) : '',
-    calories: num(it.calories != null ? it.calories : it.kcal),
-    carbs: num(it.carbs_g != null ? it.carbs_g : it.carbs),
-    protein: num(it.protein_g != null ? it.protein_g : it.protein),
-    fat: num(it.fat_g != null ? it.fat_g : it.fat),
-  }));
+  const items = (Array.isArray(j.items) ? j.items : []).map((it) => {
+    const count = it.count ? oneLine(it.count) : '';
+    const weight = num(it.total_weight_g != null ? it.total_weight_g : it.weight_g);
+    let portion = it.portion ? oneLine(it.portion) : '';
+    if (!portion) {
+      if (count && weight) portion = `${count} · ${Math.round(weight)}g`;
+      else if (count) portion = count;
+      else if (weight) portion = `${Math.round(weight)}g`;
+    }
+    return {
+      name: oneLine(it.name || it.food || '食物'),
+      portion,
+      calories: num(it.calories != null ? it.calories : it.kcal),
+      carbs: num(it.carbs_g != null ? it.carbs_g : it.carbs),
+      protein: num(it.protein_g != null ? it.protein_g : it.protein),
+      fat: num(it.fat_g != null ? it.fat_g : it.fat),
+    };
+  });
 
   const total = j.total || {};
   let calories = items.length
@@ -512,25 +552,35 @@ function normalizeResult(raw, fallbackType) {
   if (!MEAL_TYPES.includes(type)) type = fallbackType || guessMealType(type) || '加餐';
 
   const isMeal = !(j.is_meal === false || j.is_meal === 'false' || j.is_meal === 0 || j.is_meal === '0');
+  const confRaw = String(j.confidence || '').toLowerCase();
+  const confidence = ['high', 'medium', 'low'].indexOf(confRaw) >= 0 ? confRaw : 'medium';
 
-  return { isMeal, type, items, calories, carbs, protein, fat, note: oneLine(j.note || '') };
+  return { isMeal, type, items, calories, carbs, protein, fat, note: oneLine(j.note || ''), confidence };
 }
 
-async function callAI(settings, { base64, mime, caption, mealType }) {
+async function callAI(settings, { images, caption, mealType }) {
   const base = String(settings.apiBase || '').replace(/\/+$/, '');
   if (!base) throw new Error('未配置 API 地址');
   if (!settings.apiKey) throw new Error('未配置 API Key');
   if (!settings.model) throw new Error('未指定模型');
   const url = base + '/chat/completions';
 
+  const imgs = (Array.isArray(images) ? images : []).filter((x) => x && x.base64);
+
   const textParts = [];
   if (mealType) textParts.push(`餐次：${mealType}`);
   if (caption) textParts.push(`补充说明：${caption}`);
-  textParts.push(base64 ? '请分析这张餐食照片，估算营养。' : '请根据上面的描述估算营养。');
+  if (imgs.length > 1) {
+    textParts.push(`共 ${imgs.length} 张照片，属于同一餐的不同角度或不同部分，请合并去重后一起估算，不要把同一样食物重复计数。`);
+  } else if (imgs.length === 1) {
+    textParts.push('请分析这张餐食照片，估算营养。');
+  } else {
+    textParts.push('请根据上面的文字描述估算营养。');
+  }
 
   const userContent = [{ type: 'text', text: textParts.join('\n') }];
-  if (base64) {
-    const imageUrl = { url: `data:${mime || 'image/jpeg'};base64,${base64}` };
+  for (const img of imgs) {
+    const imageUrl = { url: `data:${img.mime || 'image/jpeg'};base64,${img.base64}` };
     if (settings.imageDetail && settings.imageDetail !== 'auto') imageUrl.detail = settings.imageDetail;
     userContent.push({ type: 'image_url', image_url: imageUrl });
   }
@@ -583,6 +633,27 @@ async function callAI(settings, { base64, mime, caption, mealType }) {
   return normalizeResult(extractJson(typeof content === 'string' ? content : JSON.stringify(content)), mealType);
 }
 
+/** 从服务商的 /models 拉可用模型（OpenAI 兼容接口大多支持） */
+async function fetchModelList(settings) {
+  const base = String(settings.apiBase || '').replace(/\/+$/, '');
+  if (!base) throw new Error('先填接口地址');
+  if (!settings.apiKey) throw new Error('先填 API Key');
+  const res = await requestUrl({
+    url: base + '/models',
+    method: 'GET',
+    headers: { Authorization: `Bearer ${settings.apiKey}` },
+    throw: false,
+  });
+  if (res.status >= 400) {
+    throw new Error(`HTTP ${res.status}，该服务商可能不支持自动获取，手动填模型名即可`);
+  }
+  const data = res.json || {};
+  const arr = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
+  return arr
+    .map((m) => (typeof m === 'string' ? m : m.id || m.name || m.model))
+    .filter((x) => typeof x === 'string' && x);
+}
+
 /* ==================================================================
  * 记录一餐（核心写入流程）
  * ================================================================== */
@@ -592,7 +663,8 @@ async function logMeal(plugin, payload) {
   const app = plugin.app;
 
   // ---- 第一道关：本地规则 ----
-  const cl = classifyMessage(payload.caption, !!payload.base64, settings.filterMode);
+  const imgs = (Array.isArray(payload.images) ? payload.images : []).filter((x) => x && x.base64);
+  const cl = classifyMessage(payload.caption, imgs.length > 0, settings.filterMode);
   if (!cl.log) {
     return { skipped: true, reason: cl.reason };
   }
@@ -608,8 +680,7 @@ async function logMeal(plugin, payload) {
   const type = payload.type || guessMealType(payload.caption) || guessMealTypeByHour(ts.hour() + ts.minute() / 60);
 
   const result = await callAI(settings, {
-    base64: payload.base64,
-    mime: payload.mime,
+    images: imgs,
     caption: payload.caption,
     mealType: type,
   });
@@ -620,18 +691,23 @@ async function logMeal(plugin, payload) {
     return { skipped: true, reason: 'AI 判断这不是一餐' + (result.note ? `：${result.note}` : '') };
   }
 
-  // 存图
-  let imagePath = null;
-  if (settings.saveImages && payload.dataUrl) {
+  // 存图（多张都存）
+  const imagePaths = [];
+  if (settings.saveImages) {
+    const folder = normalizePath(settings.attachmentsFolder || 'MealLog/_images');
     try {
-      const folder = normalizePath(settings.attachmentsFolder || 'MealLog/_images');
       await ensureFolder(app, folder);
-      const stamp = `${dateStr}-${timeStr.replace(':', '')}-${Math.random().toString(36).slice(2, 6)}`;
-      imagePath = normalizePath(`${folder}/${stamp}.jpg`);
-      await app.vault.createBinary(imagePath, dataUrlToArrayBuffer(payload.dataUrl));
+      for (let i = 0; i < imgs.length; i++) {
+        const img = imgs[i];
+        if (!img.dataUrl) continue;
+        const suffix = imgs.length > 1 ? `-${i + 1}` : '';
+        const stamp = `${dateStr}-${timeStr.replace(':', '')}${suffix}-${Math.random().toString(36).slice(2, 6)}`;
+        const p = normalizePath(`${folder}/${stamp}.jpg`);
+        await app.vault.createBinary(p, dataUrlToArrayBuffer(img.dataUrl));
+        imagePaths.push(p);
+      }
     } catch (e) {
       console.error('[meal-journal] 保存图片失败', e);
-      imagePath = null;
     }
   }
 
@@ -647,8 +723,10 @@ async function logMeal(plugin, payload) {
     protein: round(result.protein),
     fat: round(result.fat),
     note: result.note,
+    confidence: result.confidence,
     caption: oneLine(payload.caption || ''),
-    image: imagePath,
+    images: imagePaths,
+    image: imagePaths[0] || null,
     source: payload.source || 'local',
   };
 
@@ -703,7 +781,7 @@ class CaptureModal extends Modal {
     this.plugin = plugin;
     this.presetType = presetType || null;
     this.type = presetType || guessMealTypeByHour(moment().hour() + moment().minute() / 60);
-    this.pendingFile = null;
+    this.files = [];
   }
 
   onOpen() {
@@ -733,29 +811,73 @@ class CaptureModal extends Modal {
       });
     }
 
-    // 选图区
+    // 选图区（支持多张：全景 + 特写 + 饮料单拍，一起送去判断）
+    const MAX_IMAGES = 4;
+    this.files = [];
+
     const drop = contentEl.createDiv({ cls: 'mj-drop' });
     drop.setAttribute('role', 'button');
     drop.setAttribute('tabindex', '0');
-    drop.setAttribute('aria-label', '选择餐食照片');
+    drop.setAttribute('aria-label', '添加餐食照片');
     const dropIcon = drop.createDiv({ cls: 'mj-drop-icon' });
     setIcon(dropIcon, 'camera');
-    drop.createDiv({ cls: 'mj-drop-text', text: '拍照，或从相册选' });
-    drop.createDiv({ cls: 'mj-drop-hint', text: '也可以只写文字，比如「馒头 100g」' });
+    const dropText = drop.createDiv({ cls: 'mj-drop-text', text: '拍照，或从相册选' });
+    drop.createDiv({ cls: 'mj-drop-hint', text: '最多 4 张，同一餐的可以一起拍；也可以只写文字' });
 
-    const picker = drop.createEl('input', { attr: { type: 'file', accept: 'image/*' } });
+    const picker = drop.createEl('input', { attr: { type: 'file', accept: 'image/*', multiple: '' } });
     picker.addClass('mj-hidden-input');
     const cam = drop.createEl('input', {
       attr: { type: 'file', accept: 'image/*', capture: 'environment' },
     });
     cam.addClass('mj-hidden-input');
 
-    const preview = contentEl.createDiv({ cls: 'mj-preview' });
+    const thumbs = contentEl.createDiv({ cls: 'mj-thumbs' });
+
+    const renderThumbs = () => {
+      thumbs.empty();
+      if (!this.files.length) {
+        thumbs.removeClass('is-ready');
+        drop.removeClass('is-picked');
+        dropText.textContent = '拍照，或从相册选';
+        return;
+      }
+      thumbs.addClass('is-ready');
+      drop.addClass('is-picked');
+      dropText.textContent =
+        this.files.length >= MAX_IMAGES ? `已选 ${this.files.length} 张（上限）` : `再添一张（${this.files.length}/${MAX_IMAGES}）`;
+
+      this.files.forEach((f, i) => {
+        const cell = thumbs.createDiv({ cls: 'mj-thumb' });
+        const img = cell.createEl('img');
+        img.src = URL.createObjectURL(f);
+        const del = cell.createEl('button', { cls: 'mj-thumb-del', text: '×' });
+        del.setAttribute('aria-label', '移除这张');
+        del.addEventListener('click', (e) => {
+          e.stopPropagation();
+          this.files.splice(i, 1);
+          renderThumbs();
+        });
+      });
+    };
+
+    const addFiles = (list) => {
+      const arr = Array.prototype.slice.call(list || []);
+      let added = 0;
+      for (const f of arr) {
+        if (!f || !f.type || f.type.indexOf('image/') !== 0) continue;
+        if (this.files.length >= MAX_IMAGES) {
+          new Notice(`最多 ${MAX_IMAGES} 张`);
+          break;
+        }
+        this.files.push(f);
+        added++;
+      }
+      if (added) renderThumbs();
+    };
 
     const choose = (capture) => (capture ? cam : picker).click();
     drop.addEventListener('click', (ev) => {
       if (ev.target === picker || ev.target === cam) return;
-      // iOS 上给一个二选一：长按直接调用相机
       choose(false);
     });
     drop.addEventListener('keydown', (ev) => {
@@ -769,24 +891,12 @@ class CaptureModal extends Modal {
       choose(true);
     });
 
-    const setFile = async (file) => {
-      if (!file) return;
-      this.pendingFile = file;
-      preview.empty();
-      const img = preview.createEl('img');
-      img.src = URL.createObjectURL(file);
-      preview.addClass('is-ready');
-      drop.addClass('is-picked');
-      const t = drop.querySelector('.mj-drop-text');
-      if (t) t.textContent = '✓ 已选择 · 点击换一张';
-    };
-
     picker.addEventListener('change', () => {
-      setFile(picker.files && picker.files[0]);
-      picker.value = ''; // 允许重复选同一张
+      addFiles(picker.files);
+      picker.value = '';
     });
     cam.addEventListener('change', () => {
-      setFile(cam.files && cam.files[0]);
+      addFiles(cam.files);
       cam.value = '';
     });
 
@@ -799,20 +909,20 @@ class CaptureModal extends Modal {
     drop.addEventListener('drop', (e) => {
       e.preventDefault();
       drop.removeClass('is-drag');
-      const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
-      if (f && f.type.startsWith('image/')) setFile(f);
+      addFiles(e.dataTransfer && e.dataTransfer.files);
     });
     this.pasteHandler = (e) => {
       const items = (e.clipboardData && e.clipboardData.items) || [];
+      const picked = [];
       for (const it of items) {
-        if (it.type.startsWith('image/')) {
+        if (it.type && it.type.indexOf('image/') === 0) {
           const f = it.getAsFile();
-          if (f) {
-            setFile(f);
-            e.preventDefault();
-          }
-          break;
+          if (f) picked.push(f);
         }
+      }
+      if (picked.length) {
+        addFiles(picked);
+        e.preventDefault();
       }
     };
     document.addEventListener('paste', this.pasteHandler);
@@ -832,29 +942,25 @@ class CaptureModal extends Modal {
 
     ok.addEventListener('click', async () => {
       const text = cap.value.trim();
-      if (!this.pendingFile && !text) {
+      const files = this.files.slice();
+      if (!files.length && !text) {
         new Notice('拍张照，或者写一句吃了什么（如：馒头 100g）');
         return;
       }
       ok.disabled = true;
       cancel.disabled = true;
       ok.setText('识别中…');
-      const notice = new Notice(this.pendingFile ? '正在压缩图片…' : 'AI 正在估算…', 0);
+      const notice = new Notice(files.length ? '正在压缩图片…' : 'AI 正在估算…', 0);
       try {
-        let base64 = '';
-        let dataUrl = '';
-        let mime = '';
-        if (this.pendingFile) {
-          const c = await compressImage(this.pendingFile);
-          base64 = c.base64;
-          dataUrl = c.dataUrl;
-          mime = c.mime;
-          notice.setMessage('AI 正在看这餐…');
+        const images = [];
+        for (let i = 0; i < files.length; i++) {
+          if (files.length > 1) notice.setMessage(`正在压缩 ${i + 1}/${files.length}…`);
+          const c = await compressImage(files[i]);
+          images.push({ base64: c.base64, dataUrl: c.dataUrl, mime: c.mime });
         }
+        if (images.length) notice.setMessage(images.length > 1 ? `AI 正在看这 ${images.length} 张…` : 'AI 正在看这餐…');
         const r = await logMeal(this.plugin, {
-          base64,
-          dataUrl,
-          mime,
+          images,
           caption: text,
           type: this.type,
         });
@@ -866,9 +972,10 @@ class CaptureModal extends Modal {
           ok.setText('保存并识别');
           return;
         }
+        const lowTip = r.entry.confidence === 'low' ? ' · 置信度低，建议核对' : '';
         new Notice(
-          `已记录 ${r.entry.type}：${round(r.entry.calories)} kcal（今日 ${round(r.totals.calories)} kcal）`,
-          5000
+          `已记录 ${r.entry.type}：${round(r.entry.calories)} kcal（今日 ${round(r.totals.calories)} kcal）${lowTip}`,
+          lowTip ? 7000 : 5000
         );
         this.plugin.refreshDashboard();
         this.close();
@@ -1100,16 +1207,54 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('模型')
-      .setDesc('必须支持图像输入（vision）。')
-      .addText((t) =>
-        t
-          .setPlaceholder('qwen-vl-max-latest')
+      .setDesc('必须支持图像输入（vision）。点「获取模型」可从服务商拉当前可用列表，也可以直接手填。')
+      .addText((t) => {
+        t.setPlaceholder('qwen-vl-max-latest')
           .setValue(s.model)
           .onChange(async (v) => {
             s.model = v.trim();
             await this.plugin.saveSettings();
-          })
-      );
+          });
+        t.inputEl.setAttribute('list', 'mj-model-options');
+      })
+      .addButton((btn) => {
+        btn.setButtonText('获取模型').onClick(async () => {
+          const statusEl = containerEl.querySelector('.mj-model-status');
+          const say = (txt, color) => {
+            if (!statusEl) return;
+            statusEl.textContent = txt;
+            statusEl.style.color = color || 'var(--text-muted)';
+          };
+          btn.setDisabled(true);
+          btn.setButtonText('拉取中…');
+          say('正在读取模型列表…');
+          try {
+            const ids = await fetchModelList(s);
+            if (!ids.length) {
+              say('接口返回为空，手动填模型名', 'var(--color-orange)');
+            } else {
+              const dl = containerEl.querySelector('#mj-model-options');
+              if (dl) {
+                dl.empty();
+                ids.slice(0, 400).forEach((id) => dl.createEl('option', { attr: { value: id } }));
+              }
+              const vision = ids.filter((id) => /vl|vision|4v|omni|multimodal/i.test(id));
+              say(
+                `拿到 ${ids.length} 个模型${vision.length ? `，其中 ${vision.length} 个看着支持视觉：${vision.slice(0, 3).join('、')}` : ''}。点输入框下拉选。`,
+                'var(--color-green)'
+              );
+            }
+          } catch (e) {
+            say('获取失败：' + (e && e.message ? e.message : e), 'var(--color-red)');
+          } finally {
+            btn.setDisabled(false);
+            btn.setButtonText('获取模型');
+          }
+        });
+      });
+
+    containerEl.createEl('datalist', { attr: { id: 'mj-model-options' } });
+    containerEl.createEl('p', { cls: 'setting-item-description mj-model-status', text: '' });
 
     new Setting(containerEl)
       .setName('测试连接')
@@ -1483,14 +1628,19 @@ class MealJournalPlugin extends Plugin {
           continue;
         }
         try {
-          const dataUrl = it.imageDataUrl || '';
-          const base64 = dataUrl.includes(',') ? dataUrl.split(',')[1] : dataUrl;
-          const mime = (dataUrl.match(/^data:([^;]+)/) || [, 'image/jpeg'])[1];
+          const rawImgs =
+            Array.isArray(it.images) && it.images.length ? it.images : it.imageDataUrl ? [it.imageDataUrl] : [];
+          const images = rawImgs
+            .map((d) => {
+              const du = String(d || '');
+              const b64 = du.indexOf(',') >= 0 ? du.split(',')[1] : du;
+              const mime = (du.match(/^data:([^;]+)/) || [null, 'image/jpeg'])[1];
+              return { base64: b64, dataUrl: du.indexOf('data:') === 0 ? du : '', mime };
+            })
+            .filter((x) => x.base64);
           const mealType = it.mealType || guessMealType(it.caption) || null;
           const r = await logMeal(this, {
-            base64,
-            dataUrl: dataUrl.startsWith('data:') ? dataUrl : '',
-            mime,
+            images,
             caption: it.caption || '',
             type: mealType,
             ts: it.createdAt || undefined,

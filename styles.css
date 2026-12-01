@@ -219,23 +219,59 @@
   left: -9999px;
 }
 
-.mj-modal .mj-preview {
+/* 多图缩略图 */
+.mj-modal .mj-thumbs {
   display: none;
+  flex-wrap: wrap;
+  gap: var(--mj-sp-2);
+  margin-top: var(--mj-sp-3);
 }
 
-.mj-modal .mj-preview.is-ready {
-  display: block;
-  margin-top: var(--mj-sp-3);
+.mj-modal .mj-thumbs.is-ready {
+  display: flex;
+}
+
+.mj-modal .mj-thumb {
+  position: relative;
+  width: 76px;
+  height: 76px;
   border-radius: var(--mj-r-md);
   overflow: hidden;
   background: var(--background-secondary);
 }
 
-.mj-modal .mj-preview img {
+.mj-modal .mj-thumb img {
   display: block;
   width: 100%;
-  max-height: 42vh;
+  height: 100%;
   object-fit: cover;
+}
+
+/* 覆盖在照片上的删除按钮，必须有稳定的深色底，否则浅色照片上会看不见。
+   这是有意脱离主题变量的例外。 */
+.mj-modal .mj-thumb-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--mj-r-full);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-thumb-del:hover {
+  background: rgba(0, 0, 0, 0.75);
 }
 
 /* 备注 */
