@@ -32,6 +32,7 @@ const MJ_END = '<!-- MJ:MANAGED:END -->';
 const MEAL_TYPES = ['早餐', '午餐', '晚餐', '加餐'];
 
 const PROVIDER_PRESETS = {
+  deepseek: { label: 'DeepSeek（V4.1 带视觉）', base: 'https://api.deepseek.com/v1', model: 'deepseek-flash' },
   zhipu: { label: '智谱 GLM（免费额度）', base: 'https://open.bigmodel.cn/api/paas/v4', model: 'glm-4v-flash' },
   dashscope: { label: '阿里通义千问 VL', base: 'https://dashscope.aliyuncs.com/compatible-mode/v1', model: 'qwen-vl-max-latest' },
   siliconflow: { label: '硅基流动', base: 'https://api.siliconflow.cn/v1', model: 'Qwen/Qwen2.5-VL-72B-Instruct' },
@@ -46,12 +47,22 @@ const PROVIDER_PRESETS = {
   openrouter: { label: 'OpenRouter（聚合）', base: 'https://openrouter.ai/api/v1', model: '' },
 };
 
+/** 从 apiBase 反推是哪家服务商。以地址为唯一事实来源，避免下拉框和实际地址对不上。 */
+function detectPreset(apiBase) {
+  const norm = (u) => String(u || '').trim().replace(/\/+$/, '').toLowerCase();
+  const b = norm(apiBase);
+  if (!b) return '';
+  for (const [k, v] of Object.entries(PROVIDER_PRESETS)) {
+    if (norm(v.base) === b) return k;
+  }
+  return '';
+}
+
 const DEFAULT_SETTINGS = {
   // ---- AI ----
   apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
   apiKey: '',
   model: 'qwen-vl-max-latest',
-  preset: 'dashscope',
   imageDetail: 'auto',
   useJsonMode: true,
   extraPrompt: '',
@@ -1131,7 +1142,7 @@ class MealJournalSettingTab extends PluginSettingTab {
     containerEl.addClass('mj-settings');
     const s = this.plugin.settings;
 
-    containerEl.createEl('h2', { text: '餐食日记' });
+    containerEl.createEl('h2', { text: 'Meal Journal' });
 
     // 顶部的快捷入口：ribbon 图标在手机上藏在左侧抽屉里，这里给一条更直接的路
     new Setting(containerEl)
@@ -1153,7 +1164,7 @@ class MealJournalSettingTab extends PluginSettingTab {
     containerEl.createEl('h3', { text: 'AI 视觉识别' });
     containerEl.createEl('p', {
       cls: 'setting-item-description',
-      text: '想零成本试水：选「智谱 GLM-4V」→ 它的 glm-4v-flash 目前输入输出都免费，注册就能拿 Key。',
+      text: '想零成本试水：选「智谱 GLM（免费额度）」→ 它的 glm-4v-flash 目前输入输出都免费，注册就能拿 Key。想更准可以换「DeepSeek（V4.1 带视觉）」，价格也很低。',
     });
 
     new Setting(containerEl)
@@ -1162,19 +1173,14 @@ class MealJournalSettingTab extends PluginSettingTab {
       .addDropdown((dd) => {
         dd.addOption('', '— 选择服务商 —');
         for (const [k, v] of Object.entries(PROVIDER_PRESETS)) dd.addOption(k, v.label);
-        dd.setValue(s.preset || '');
+        // 以当前接口地址反推选中项，不额外存一份状态，避免两者打架
+        dd.setValue(detectPreset(s.apiBase));
         dd.onChange(async (v) => {
           const p = PROVIDER_PRESETS[v];
-          if (!p) {
-            s.preset = '';
-            await this.plugin.saveSettings();
-            return;
-          }
-          s.preset = v;
+          if (!p) return;
           s.apiBase = p.base;
           s.model = p.model;
           await this.plugin.saveSettings();
-          // 重渲染后 dd.setValue 会把选择保持住，不再退回占位项
           this.display();
         });
       });

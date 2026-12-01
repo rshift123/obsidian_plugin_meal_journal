@@ -1,4 +1,4 @@
-# 餐食日记 Meal Journal
+# Meal Journal
 
 拍一张照片，AI 估算热量与三大营养素，自动写进当天的 Obsidian 笔记。手机和电脑都能用。
 
@@ -112,6 +112,7 @@ BRAT 从 GitHub 拉文件，所以得先有仓库。仓库根目录要**平铺**
 
 | 服务商 | Base URL | 备注 |
 | --- | --- | --- |
+| DeepSeek | `https://api.deepseek.com/v1` | `deepseek-flash`（V4.1，原生支持图片，最便宜） |
 | 智谱 GLM | `https://open.bigmodel.cn/api/paas/v4` | `glm-4v-flash` 免费 |
 | 阿里通义千问 VL | `https://dashscope.aliyuncs.com/compatible-mode/v1` | `qwen-vl-max-latest` |
 | 硅基流动 | `https://api.siliconflow.cn/v1` | 有多种开源 VL 模型 |
