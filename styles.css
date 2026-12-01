@@ -719,25 +719,40 @@
 /* 设置页里的输入框
    1) iOS 上输入框字号小于 16px 时，聚焦会触发页面自动放大，
       文字看起来就像从框里溢出来 —— 这是最容易被误判成「样式炸了」的原因。
-   2) 内边距给足：10px/14px 让文字和圆角边框之间留出呼吸，不再贴边。 */
-.mj-settings input[type='text'],
-.mj-settings input[type='password'],
-.mj-settings input[type='number'],
-.mj-settings input[type='search'],
-.mj-settings textarea,
-.mj-settings select {
+   2) 内边距给足，让文字和圆角边框之间有呼吸。
+   3) 用 !important 是没办法：社区主题也会写 input[type='text'] 的 padding，
+      同为 (0,2,1) 时谁在后面谁生效，插件不一定压得住。作用域已经锁在
+      .mj-settings 里，不会外溢到别的面板。 */
+.mj-settings .setting-item-control input[type='text'],
+.mj-settings .setting-item-control input[type='password'],
+.mj-settings .setting-item-control input[type='number'],
+.mj-settings .setting-item-control input[type='search'],
+.mj-settings .setting-item-control textarea,
+.mj-settings .setting-item-control select {
   box-sizing: border-box;
   max-width: 100%;
-  padding: 10px 14px;
+  padding: 11px 16px !important;
   font-family: var(--font-interface);
   font-size: 16px;
   line-height: 1.5;
   text-overflow: ellipsis;
 }
 
+/* 这里刻意不改 .setting-item 的 padding —— 一点都别碰。
+   主题会把设置项渲染成卡片，左右内边距由主题提供；
+   一旦写 padding: X 0 或 padding-left，就会把卡片的左右留白抹掉，
+   文字和输入框直接贴到卡片边框上。垂直间距改用相邻兄弟选择器给。 */
 .mj-settings .setting-item {
-  padding: var(--mj-sp-4) 0;
   border-top: none;
+}
+
+.mj-settings .setting-item + .setting-item {
+  margin-top: var(--mj-sp-4);
+}
+
+.mj-settings h2 + .setting-item,
+.mj-settings .setting-item-description + .setting-item {
+  margin-top: var(--mj-sp-2);
 }
 
 .mj-settings .setting-item-name {
@@ -758,9 +773,16 @@
 }
 
 /* 手机上控件是堆在说明文字下面的，必须显式拉开距离，
-   否则说明文字会紧贴输入框的上边框。 */
+   否则说明文字会紧贴输入框的上边框。同样不碰 padding。 */
 body.is-mobile .mj-settings .setting-item {
-  padding: var(--mj-sp-5) 0;
+  margin-bottom: var(--mj-sp-3);
+}
+
+body.is-mobile .mj-settings .setting-item-control input[type='text'],
+body.is-mobile .mj-settings .setting-item-control input[type='password'],
+body.is-mobile .mj-settings .setting-item-control input[type='number'],
+body.is-mobile .mj-settings .setting-item-control select {
+  min-height: 44px;
 }
 
 body.is-mobile .mj-settings .setting-item-control {
