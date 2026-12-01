@@ -1,0 +1,1 @@
+# obsidian_plugin_meal_journal
