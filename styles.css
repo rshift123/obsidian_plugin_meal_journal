@@ -17,7 +17,8 @@
 
 .mj-modal,
 .mj-dash,
-.mj-settings {
+.mj-settings,
+.mj-note {
   /* 间距：8pt 栅格，映射到 Obsidian 的 --size-4-* */
   --mj-sp-1: var(--size-4-1, 4px);
   --mj-sp-2: var(--size-4-2, 8px);
@@ -54,6 +55,12 @@
   /* 统计用的强调色：深紫。浅色主题用 violet-700，深色主题换成能看清的 violet-400。
      用户明确要求统计里不要出现红色，所以超标也用这个。 */
   --mj-deep: #6d28d9;
+
+  /* 笔记卡片用的语义色（营养素颜色是固定的语义，不跟主题走） */
+  --mj-good: #10b981;
+  --mj-c: #f59e0b;
+  --mj-p: #3b82f6;
+  --mj-f: #eab308;
 
   font-family: var(--font-interface);
 }
@@ -1639,5 +1646,449 @@ body.is-mobile .mj-settings .setting-item-control button {
   .mj-modal .mj-view,
   .mj-modal-shell.mj-closing {
     transition-duration: 0.01ms;
+  }
+}
+
+/* ==================================================================
+   笔记内卡片（```meal-log 代码块 渲染结果）
+   ================================================================== */
+
+.mj-note {
+  --mj-scale: 1;
+  margin: var(--mj-sp-1) 0 var(--mj-sp-3);
+  font-family: var(--font-text, var(--font-interface));
+}
+
+/* ---- 顶部仪表盘 ---- */
+.mj-note .mj-note-hero {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-4);
+  padding: var(--mj-sp-4);
+  border-radius: var(--mj-r-lg);
+  background: var(--background-secondary);
+}
+
+.mj-note .mj-note-ring {
+  position: relative;
+  flex: 0 0 calc(96px * var(--mj-scale));
+  width: calc(96px * var(--mj-scale));
+  height: calc(96px * var(--mj-scale));
+}
+
+.mj-note .mj-ring {
+  position: absolute;
+  inset: 0;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.mj-note .mj-note-ring-track {
+  fill: none;
+  stroke: var(--background-modifier-border);
+  stroke-width: 6;
+}
+
+.mj-note .mj-note-ring-prog {
+  fill: none;
+  stroke-width: 6;
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-box: fill-box;
+  transform-origin: 50% 50%;
+  transition: stroke-dasharray 850ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mj-note .mj-note-ring-text {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  line-height: 1.15;
+  pointer-events: none;
+}
+
+.mj-note .mj-note-flame {
+  display: flex;
+  color: var(--mj-good);
+  margin-bottom: 2px;
+}
+
+.mj-note .mj-note-flame svg {
+  width: calc(15px * var(--mj-scale));
+  height: calc(15px * var(--mj-scale));
+}
+
+.mj-note .mj-note-kcal {
+  color: var(--text-normal);
+  font-size: calc(23px * var(--mj-scale));
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-sub {
+  color: var(--text-muted);
+  font-size: calc(11px * var(--mj-scale));
+}
+
+.mj-note .mj-note-macros {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: calc(10px * var(--mj-scale));
+  min-width: 0;
+}
+
+.mj-note .mj-note-macro-head {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-1);
+  margin-bottom: 5px;
+  font-size: var(--mj-fs-footnote);
+}
+
+.mj-note .mj-note-chip {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: calc(20px * var(--mj-scale));
+  height: calc(20px * var(--mj-scale));
+  border-radius: 7px;
+}
+
+.mj-note .mj-note-chip svg {
+  width: calc(14px * var(--mj-scale));
+  height: calc(14px * var(--mj-scale));
+  stroke-width: 2;
+}
+
+.mj-note .mj-note-macro-label {
+  color: var(--text-muted);
+}
+
+.mj-note .mj-note-macro-val {
+  margin-left: auto;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-macro-num {
+  color: var(--text-normal);
+  font-weight: 600;
+}
+
+.mj-note .mj-note-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.mj-note .mj-note-bar-fill {
+  height: 100%;
+  min-width: 4px;
+  border-radius: 999px;
+  transform-origin: left center;
+  animation: mj-bar-in 650ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mj-bar-in {
+  from {
+    transform: scaleX(0);
+  }
+  to {
+    transform: scaleX(1);
+  }
+}
+
+/* 三种营养素的配色 */
+.mj-note .mj-tone-c .mj-note-chip {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.16);
+}
+
+.mj-note .mj-tone-c .mj-note-bar-fill {
+  background: var(--mj-c);
+}
+
+.mj-note .mj-tone-p .mj-note-chip {
+  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.16);
+}
+
+.mj-note .mj-tone-p .mj-note-bar-fill {
+  background: var(--mj-p);
+}
+
+.mj-note .mj-tone-f .mj-note-chip {
+  color: #a16207;
+  background: rgba(234, 179, 8, 0.2);
+}
+
+.mj-note .mj-tone-f .mj-note-bar-fill {
+  background: var(--mj-f);
+}
+
+body.theme-dark .mj-note .mj-tone-c .mj-note-chip {
+  color: #fbbf24;
+}
+
+body.theme-dark .mj-note .mj-tone-p .mj-note-chip {
+  color: #60a5fa;
+}
+
+body.theme-dark .mj-note .mj-tone-f .mj-note-chip {
+  color: #facc15;
+}
+
+/* ---- 餐次 ---- */
+.mj-note .mj-note-sect {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-2);
+  margin: var(--mj-sp-5) 0 var(--mj-sp-2) 2px;
+}
+
+.mj-note .mj-note-sect-title {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+}
+
+.mj-note .mj-note-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+}
+
+.mj-note .mj-note-meals {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mj-sp-3);
+}
+
+.mj-note .mj-note-meal {
+  padding: var(--mj-sp-3) var(--mj-sp-4);
+  border-radius: var(--mj-r-lg);
+  background: var(--background-secondary);
+}
+
+.mj-note .mj-note-meal-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  padding-bottom: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-3);
+  border-bottom: 1px dashed var(--background-modifier-border);
+}
+
+.mj-note .mj-note-meal-time {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mj-note .mj-note-meal-icon {
+  display: flex;
+  flex: 0 0 auto;
+  color: var(--mj-c);
+}
+
+.mj-note .mj-note-meal-icon svg {
+  width: calc(16px * var(--mj-scale));
+  height: calc(16px * var(--mj-scale));
+}
+
+.mj-note .mj-note-meal-title {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  line-height: 1.3;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-note .mj-note-kcal-pill {
+  flex: 0 0 auto;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: rgba(16, 185, 129, 0.14);
+  color: #047857;
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+body.theme-dark .mj-note .mj-note-kcal-pill {
+  color: #34d399;
+}
+
+.mj-note .mj-note-meal-body {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mj-sp-3);
+}
+
+.mj-note .mj-note-thumb {
+  flex: 0 0 calc(76px * var(--mj-scale));
+  width: calc(76px * var(--mj-scale));
+  height: calc(76px * var(--mj-scale));
+  border-radius: var(--mj-r-md);
+  overflow: hidden;
+  background: var(--background-primary);
+}
+
+.mj-note .mj-note-thumb img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mj-note .mj-note-foods {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--mj-sp-2);
+  min-width: 0;
+}
+
+.mj-note .mj-note-food-main {
+  display: flex;
+  align-items: baseline;
+  gap: 6px;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+}
+
+.mj-note .mj-note-food-name {
+  overflow: hidden;
+  color: var(--text-normal);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-note .mj-note-food-portion {
+  flex: 0 0 auto;
+  padding-left: 2px;
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-weight: 400;
+}
+
+.mj-note .mj-note-food-kcal {
+  flex: 0 0 auto;
+  margin-left: auto;
+  color: var(--text-normal);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-pills {
+  display: flex;
+  gap: 5px;
+  margin-top: 4px;
+}
+
+.mj-note .mj-note-pill {
+  display: inline-flex;
+  gap: 3px;
+  padding: 1px 6px;
+  border-radius: 6px;
+  font-size: calc(10px * var(--mj-scale));
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-pill-k {
+  opacity: 0.7;
+}
+
+.mj-note .mj-tone-c.mj-note-pill {
+  color: #b45309;
+  background: rgba(245, 158, 11, 0.15);
+}
+
+.mj-note .mj-tone-p.mj-note-pill {
+  color: #1d4ed8;
+  background: rgba(59, 130, 246, 0.15);
+}
+
+.mj-note .mj-tone-f.mj-note-pill {
+  color: #a16207;
+  background: rgba(234, 179, 8, 0.18);
+}
+
+body.theme-dark .mj-note .mj-tone-c.mj-note-pill {
+  color: #fbbf24;
+}
+
+body.theme-dark .mj-note .mj-tone-p.mj-note-pill {
+  color: #60a5fa;
+}
+
+body.theme-dark .mj-note .mj-tone-f.mj-note-pill {
+  color: #facc15;
+}
+
+.mj-note .mj-note-tip {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: var(--mj-sp-3);
+  padding: 8px 10px;
+  border-radius: 10px;
+  background: rgba(245, 158, 11, 0.1);
+  color: #b45309;
+  font-size: var(--mj-fs-caption);
+  line-height: 1.5;
+}
+
+body.theme-dark .mj-note .mj-note-tip {
+  color: #fbbf24;
+}
+
+.mj-note .mj-note-tip-icon {
+  display: flex;
+  flex: 0 0 auto;
+}
+
+.mj-note .mj-note-tip-icon svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mj-note .mj-note-caption {
+  margin-top: var(--mj-sp-2);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  font-style: italic;
+}
+
+.mj-note .mj-note-empty {
+  padding: var(--mj-sp-4);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-footnote);
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-note .mj-note-bar-fill {
+    animation: none;
+  }
+
+  .mj-note .mj-note-ring-prog {
+    transition: none;
   }
 }

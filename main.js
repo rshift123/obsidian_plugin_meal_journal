@@ -314,7 +314,10 @@ function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round(
 
 
 /** Lucide 图标名在个别版本里可能缺失，空了就退成文字字形，别留白 */
-const ICON_FALLBACK = { flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧' };
+const ICON_FALLBACK = {
+  flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧',
+  sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
+};
 function ensureIcon(el, name) {
   const svg = el.querySelector && el.querySelector('svg');
   if (svg && svg.childElementCount) return;
@@ -326,7 +329,7 @@ function ensureIcon(el, name) {
  * 环形进度：SVG 描边比 conic-gradient 多一个圆线头（stroke-linecap），
  * 着色走 CSS 变量，跟随主题。pct 超过 100 时按 100 画，但文字仍显示真实值。
  */
-function buildRingSvg(pct, colorVar) {
+function buildRingSvg(pct, colorVar, cls) {
   const NS = 'http://www.w3.org/2000/svg';
   const r = 42;
   const c = 2 * Math.PI * r;
@@ -335,19 +338,20 @@ function buildRingSvg(pct, colorVar) {
   const svg = document.createElementNS(NS, 'svg');
   svg.setAttribute('viewBox', '0 0 100 100');
   svg.setAttribute('aria-hidden', 'true');
-  svg.classList.add('mj-ring');
+  const names = cls || {};
+  svg.classList.add(names.svg || 'mj-ring');
 
   const track = document.createElementNS(NS, 'circle');
   track.setAttribute('cx', '50');
   track.setAttribute('cy', '50');
   track.setAttribute('r', String(r));
-  track.classList.add('mj-ring-track');
+  track.classList.add(names.track || 'mj-ring-track');
 
   const prog = document.createElementNS(NS, 'circle');
   prog.setAttribute('cx', '50');
   prog.setAttribute('cy', '50');
   prog.setAttribute('r', String(r));
-  prog.classList.add('mj-ring-prog');
+  prog.classList.add(names.prog || 'mj-ring-prog');
   prog.style.stroke = colorVar;
   // 先归零，下一帧再给目标值，配合 CSS 过渡得到"从 0 长到当前"的动画
   prog.style.strokeDasharray = `0 ${c}`;
@@ -453,7 +457,19 @@ async function resolveImageTarget(app, settings, filename) {
 }
 
 function parseEntries(content) {
-  const m = String(content).match(/%%\s*mj-data\s*\r?\n([\s\S]*?)\r?\n%%/);
+  const text = String(content);
+  // 新格式：```meal-log { ... } ``` 里带 entries
+  const fence = text.match(/```meal-log\s*\r?\n([\s\S]*?)\r?\n```/);
+  if (fence) {
+    try {
+      const obj = JSON.parse(fence[1]);
+      if (obj && Array.isArray(obj.entries)) return obj.entries;
+    } catch (e) {
+      /* 落到旧格式 */
+    }
+  }
+  // 旧格式：%% mj-data %% 里直接是数组
+  const m = text.match(/%%\s*mj-data\s*\r?\n([\s\S]*?)\r?\n%%/);
   if (!m) return [];
   try {
     const arr = JSON.parse(m[1]);
@@ -463,20 +479,25 @@ function parseEntries(content) {
   }
 }
 
-function setDataBlock(content, entries) {
-  const block = `%% mj-data\n${JSON.stringify(entries, null, 0)}\n%%`;
-  const re = /%%\s*mj-data\s*\r?\n[\s\S]*?\r?\n%%/;
-  if (re.test(content)) return content.replace(re, block);
-  return content.replace(/\s*$/, '') + '\n\n' + block + '\n';
-}
+function setNoteBlock(content, payload) {
+  const block = '```meal-log\n' + JSON.stringify(payload) + '\n```';
+  let out = String(content);
 
-function setManagedRegion(content, inner) {
-  const wrapped = `${MJ_START}\n${inner}\n${MJ_END}`;
-  const re = new RegExp(
-    MJ_START.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '[\\s\\S]*?' + MJ_END.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-  );
-  if (re.test(content)) return content.replace(re, wrapped);
-  return content.replace(/\s*$/, '') + '\n\n' + wrapped + '\n';
+  const reNew = /```meal-log\s*\r?\n[\s\S]*?\r?\n```/;
+  const esc = (t) => t.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+
+  if (reNew.test(out)) {
+    out = out.replace(reNew, () => block);
+  } else {
+    // 旧版受管区块整段换掉
+    const reOld = new RegExp(esc(MJ_START) + '[\\s\\S]*?' + esc(MJ_END));
+    if (reOld.test(out)) out = out.replace(reOld, () => block);
+    else out = out.replace(/\s*$/, '') + '\n\n' + block + '\n';
+  }
+
+  // 旧版的隐藏数据块不再需要，清掉避免两份数据打架
+  out = out.replace(/%%\s*mj-data\s*\r?\n[\s\S]*?\r?\n%%\s*/g, '');
+  return out.replace(/\n{3,}/g, '\n\n');
 }
 
 function setScalar(fmText, key, value) {
@@ -506,6 +527,8 @@ tags: [meal-log]
 
 # ${dateStr} 饮食记录
 
+<!-- 下面的 meal-log 代码块由插件渲染成卡片，改数字请改块里的 JSON -->
+
 `;
 }
 
@@ -525,76 +548,6 @@ function sumTotals(entries) {
 }
 
 const byTime = (a, b) => String(a.time || '').localeCompare(String(b.time || ''));
-
-function renderManaged(entries, targets) {
-  const t = sumTotals(entries);
-  const tg = targets || DEFAULT_SETTINGS.targets;
-  const sorted = [...entries].sort(byTime);
-  const L = [];
-
-  L.push(`> [!abstract] 今日汇总 · ${entries.length} 餐`);
-  L.push(`> ${barLine('热量', t.calories, tg.calories, 'kcal')}`);
-  L.push('> ');
-  L.push(
-    `> **碳水** ${round(t.carbs)} / ${round(tg.carbs)} g\u3000**蛋白** ${round(t.protein)} / ${round(tg.protein)} g\u3000**脂肪** ${round(t.fat)} / ${round(tg.fat)} g`
-  );
-  L.push('');
-  L.push('## 记录');
-  L.push('');
-  L.push('| 时间 | 餐次 | 内容 | 热量 | 碳水 | 蛋白 | 脂肪 |');
-  L.push('| --- | --- | --- | --- | --- | --- | --- |');
-  if (!sorted.length) {
-    L.push('| — | — | 还没有记录 | — | — | — | — |');
-  } else {
-    for (const e of sorted) {
-      const names = (e.items || []).map((i) => i.name).filter(Boolean).join('、');
-      L.push(
-        `| ${e.time || '--:--'} | ${mdCell(e.type || '加餐')} | ${mdCell(truncate(names || '未识别', 26))} | ${round(
-          e.calories
-        )} | ${round(e.carbs)} | ${round(e.protein)} | ${round(e.fat)} |`
-      );
-    }
-  }
-
-  if (sorted.length) {
-    L.push('');
-    L.push('## 明细');
-    for (const e of sorted) {
-      L.push('');
-      const lowConf = e.confidence === 'low' ? ' · ⚠️ 估算存疑' : '';
-      const fromLabel = e.label ? ' · 标签数据' : '';
-      L.push(`### ${e.time || '--:--'} ${e.type || ''} · ${round(e.calories)} kcal${fromLabel}${lowConf}`);
-      const entryImgs = Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : [];
-      for (const p of entryImgs) {
-        L.push('');
-        L.push(`![[${p}]]`);
-      }
-      const items = e.items || [];
-      if (items.length) {
-        L.push('');
-        for (const it of items) {
-          const portion = it.portion ? `（${oneLine(it.portion)}）` : '';
-          L.push(
-            `- **${oneLine(it.name) || '食物'}**${portion}\u3000${round(it.calories)} kcal\u3000C${round(
-              it.carbs
-            )} P${round(it.protein)} F${round(it.fat)}`
-          );
-        }
-      }
-      // AI 建议用引用块（它是插件给的内容），用户备注用斜体小字，不抢注意力
-      if (e.note) {
-        L.push('');
-        L.push(`> 💡 ${oneLine(e.note)}`);
-      }
-      if (e.caption) {
-        L.push('');
-        L.push(`*备注：${oneLine(e.caption)}*`);
-      }
-    }
-  }
-
-  return L.join('\n');
-}
 
 /* ==================================================================
  * AI 识别
@@ -902,8 +855,7 @@ async function writeDay(app, settings, dateStr, entries) {
   // 这里只在文件为空时铺骨架，其余情况一律"追加受管区块"。
   let next = content;
   if (!next.trim()) next = skeleton(dateStr);
-  next = setDataBlock(next, entries);
-  next = setManagedRegion(next, renderManaged(entries, settings.targets));
+  next = setNoteBlock(next, { v: 1, date: dateStr, targets: settings.targets, entries });
   next = setFrontmatter(next, {
     date: dateStr,
     calories: round(totals.calories),
@@ -919,6 +871,126 @@ async function writeDay(app, settings, dateStr, entries) {
     await app.vault.create(path, next);
   }
   return path;
+}
+
+/* ==================================================================
+ * 笔记内渲染：```meal-log 代码块 → 卡片式 UI
+ * ================================================================== */
+
+function renderNoteCards(el, data, plugin) {
+  const entries = Array.isArray(data && data.entries) ? data.entries : [];
+  const tg = (data && data.targets) || (plugin && plugin.settings && plugin.settings.targets) || DEFAULT_SETTINGS.targets;
+  const t = sumTotals(entries);
+  const app = plugin && plugin.app;
+
+  el.empty();
+  el.addClass('mj-note');
+  applyScale(el, plugin && plugin.settings);
+
+  const hero = el.createDiv({ cls: 'mj-note-hero' });
+
+  const ringWrap = hero.createDiv({ cls: 'mj-note-ring' });
+  const pct = tg.calories > 0 ? Math.min(100, (t.calories / tg.calories) * 100) : 0;
+  ringWrap.appendChild(
+    buildRingSvg(pct, 'var(--mj-good)', { track: 'mj-note-ring-track', prog: 'mj-note-ring-prog' })
+  );
+  const rt = ringWrap.createDiv({ cls: 'mj-note-ring-text' });
+  const flame = rt.createSpan({ cls: 'mj-note-flame' });
+  setIcon(flame, 'flame');
+  ensureIcon(flame, 'flame');
+  rt.createDiv({ cls: 'mj-note-kcal', text: String(round(t.calories)) });
+  rt.createDiv({ cls: 'mj-note-sub', text: `/ ${round(tg.calories)} kcal` });
+
+  const macros = hero.createDiv({ cls: 'mj-note-macros' });
+  const defs = [
+    { label: '碳水', val: t.carbs, target: tg.carbs, icon: 'wheat', tone: 'c' },
+    { label: '蛋白', val: t.protein, target: tg.protein, icon: 'drumstick', tone: 'p' },
+    { label: '脂肪', val: t.fat, target: tg.fat, icon: 'droplet', tone: 'f' },
+  ];
+  for (const d of defs) {
+    const row = macros.createDiv({ cls: `mj-note-macro mj-tone-${d.tone}` });
+    const head = row.createDiv({ cls: 'mj-note-macro-head' });
+    const chip = head.createSpan({ cls: 'mj-note-chip' });
+    setIcon(chip, d.icon);
+    ensureIcon(chip, d.icon);
+    head.createSpan({ cls: 'mj-note-macro-label', text: d.label });
+
+    const val = head.createSpan({ cls: 'mj-note-macro-val' });
+    val.createSpan({ cls: 'mj-note-macro-num', text: String(round(d.val)) });
+    val.createSpan({ cls: 'mj-note-macro-target', text: ` / ${round(d.target)}g` });
+
+    const bar = row.createDiv({ cls: 'mj-note-bar' });
+    const fill = bar.createDiv({ cls: 'mj-note-bar-fill' });
+    const p = d.target > 0 ? Math.min(100, (d.val / d.target) * 100) : 0;
+    fill.style.width = `${p.toFixed(1)}%`;
+  }
+
+  if (!entries.length) {
+    el.createDiv({ cls: 'mj-note-empty', text: '这天还没有记录' });
+    return;
+  }
+
+  const sect = el.createDiv({ cls: 'mj-note-sect' });
+  sect.createSpan({ cls: 'mj-note-sect-title', text: '今日餐次' });
+  sect.createSpan({ cls: 'mj-note-badge', text: `${entries.length} 餐` });
+
+  const list = el.createDiv({ cls: 'mj-note-meals' });
+  for (const e of entries.slice().sort(byTime)) {
+    const card = list.createDiv({ cls: 'mj-note-meal' });
+
+    const head = card.createDiv({ cls: 'mj-note-meal-head' });
+    const left = head.createDiv({ cls: 'mj-note-meal-time' });
+    const iconName =
+      e.type === '早餐' ? 'sunrise' : e.type === '晚餐' ? 'moon' : e.type === '加餐' ? 'cookie' : 'sun';
+    const ic = left.createSpan({ cls: 'mj-note-meal-icon' });
+    setIcon(ic, iconName);
+    ensureIcon(ic, iconName);
+    left.createSpan({ cls: 'mj-note-meal-title', text: `${e.time || '--:--'} ${e.type || ''}`.trim() });
+    head.createSpan({ cls: 'mj-note-kcal-pill', text: `${round(e.calories)} kcal` });
+
+    const body = card.createDiv({ cls: 'mj-note-meal-body' });
+    const thumbPath = (Array.isArray(e.images) && e.images[0]) || e.image || '';
+    if (thumbPath && app) {
+      try {
+        const thumb = body.createDiv({ cls: 'mj-note-thumb' });
+        const img = thumb.createEl('img');
+        img.src = app.vault.adapter.getResourcePath(thumbPath);
+        img.alt = '';
+      } catch (err) {
+        /* 图片被删了就不显示，不影响其它内容 */
+      }
+    }
+
+    const foods = body.createDiv({ cls: 'mj-note-foods' });
+    for (const it of e.items || []) {
+      const row = foods.createDiv({ cls: 'mj-note-food' });
+      const main = row.createDiv({ cls: 'mj-note-food-main' });
+      main.createSpan({ cls: 'mj-note-food-name', text: it.name || '食物' });
+      if (it.portion) main.createSpan({ cls: 'mj-note-food-portion', text: it.portion });
+      main.createSpan({ cls: 'mj-note-food-kcal', text: `${round(it.calories)} kcal` });
+
+      const pills = row.createDiv({ cls: 'mj-note-pills' });
+      const pill = (tone, k, v) => {
+        const p = pills.createSpan({ cls: `mj-note-pill mj-tone-${tone}` });
+        p.createSpan({ cls: 'mj-note-pill-k', text: k });
+        p.createSpan({ text: String(round(v)) });
+      };
+      pill('c', 'C', it.carbs);
+      pill('p', 'P', it.protein);
+      pill('f', 'F', it.fat);
+    }
+
+    if (e.note) {
+      const tip = card.createDiv({ cls: 'mj-note-tip' });
+      const ti = tip.createSpan({ cls: 'mj-note-tip-icon' });
+      setIcon(ti, 'lightbulb');
+      ensureIcon(ti, 'lightbulb');
+      tip.createSpan({ cls: 'mj-note-tip-text', text: oneLine(e.note) });
+    }
+    if (e.caption) {
+      card.createDiv({ cls: 'mj-note-caption', text: `备注：${oneLine(e.caption)}` });
+    }
+  }
 }
 
 /* ==================================================================
@@ -2083,6 +2155,20 @@ class MealJournalPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE, (leaf) => new MealDashboardView(leaf, this));
 
+    this.registerMarkdownCodeBlockProcessor('meal-log', (source, el) => {
+      let data = null;
+      try {
+        data = JSON.parse(source);
+      } catch (e) {
+        data = null;
+      }
+      if (!data) {
+        el.createEl('pre', { text: source });
+        return;
+      }
+      renderNoteCards(el, data, this);
+    });
+
     const ribbonEl = this.addRibbonIcon('utensils', '记一餐', () => this.openCapture());
     // 图标 id 在个别 Obsidian 版本里可能不存在，setIcon 会留下一个空 <svg>，
     // 表现就是「图标位置有个看不见的空档」。这里检查一下，空的就换成文字字形。
@@ -2102,6 +2188,11 @@ class MealJournalPlugin extends Plugin {
     this.addCommand({ id: 'mj-capture-dinner', name: '记晚餐', callback: () => this.openCapture('晚餐') });
     this.addCommand({ id: 'mj-dashboard', name: '打开饮食面板', callback: () => this.activateView() });
     this.addCommand({ id: 'mj-calendar', name: '打开统计日历', callback: () => this.openCalendar() });
+    this.addCommand({
+      id: 'mj-rebuild-notes',
+      name: '重建全部笔记卡片（升级旧格式）',
+      callback: () => this.rebuildAllNotes(),
+    });
     this.addCommand({
       id: 'mj-undo-last',
       name: '删除今日最后一餐',
@@ -2203,7 +2294,52 @@ class MealJournalPlugin extends Plugin {
     new CalendarModal(this.app, this).open();
   }
 
-  /** 删掉一餐：确认后从当天的 mj-data 里移除并重写整篇，数字自动回算 */
+  /** 把旧的 Markdown 表格记录就地升级成 meal-log 代码块 */
+  async rebuildAllNotes() {
+    const folder = this.dayPath('2000-01-01').split('/').slice(0, -1).join('/');
+    let done = 0;
+    let failed = 0;
+    let files = [];
+    try {
+      files = this.app.vault.getMarkdownFiles();
+    } catch (e) {
+      return;
+    }
+    for (const f of files) {
+      if (folder) {
+        if (f.path.indexOf(folder + '/') !== 0) continue;
+      } else if (f.path.indexOf('/') >= 0) {
+        continue;
+      }
+      try {
+        const content = await this.app.vault.read(f);
+        const entries = parseEntries(content);
+        if (!entries.length) continue;
+        const m = f.basename.match(/(\d{4}-\d{2}-\d{2})/);
+        const dateStr = m ? m[1] : (entries[0] && entries[0].date) || '';
+        if (!dateStr) continue;
+
+        const totals = sumTotals(entries);
+        let next = setNoteBlock(content, { v: 1, date: dateStr, targets: this.settings.targets, entries });
+        next = setFrontmatter(next, {
+          date: dateStr,
+          calories: round(totals.calories),
+          carbs_g: round(totals.carbs),
+          protein_g: round(totals.protein),
+          fat_g: round(totals.fat),
+          meal_count: entries.length,
+        });
+        await this.app.vault.modify(f, next);
+        done++;
+      } catch (e) {
+        failed++;
+        console.error('[meal-journal] 重建失败', f.path, e);
+      }
+    }
+    notify(`已重建 ${done} 篇${failed ? `，${failed} 篇失败` : ''}`, 4000);
+  }
+
+  /** 删掉一餐：确认后从当天的 meal-log 块里移除并重写整篇，数字自动回算 */
   async deleteEntry(dateStr, id) {
     const before = await this.readDayEntries(dateStr);
     const after = before.filter((e) => e.id !== id);
