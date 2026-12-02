@@ -1265,9 +1265,10 @@ class CaptureModal extends Modal {
  * ================================================================== */
 
 class ConfirmModal extends Modal {
-  constructor(app, opts) {
+  constructor(app, opts, plugin) {
     super(app);
     this.opts = opts || {};
+    this.plugin = plugin || null;
     this.resolve = null;
   }
 
@@ -1282,7 +1283,7 @@ class ConfirmModal extends Modal {
     const { contentEl, modalEl } = this;
     modalEl.addClass('mj-modal-shell');
     contentEl.empty();
-    applyScale(contentEl, this.plugin.settings);
+    applyScale(contentEl, this.plugin && this.plugin.settings);
     contentEl.addClass('mj-modal');
     contentEl.createEl('h2', { text: this.opts.title || '确认' });
     if (this.opts.body) contentEl.createEl('p', { cls: 'mj-confirm-body', text: this.opts.body });
@@ -2465,7 +2466,12 @@ class MealJournalPlugin extends Plugin {
   async deleteEntry(dateStr, id) {
     const before = await this.readDayEntries(dateStr);
     const after = before.filter((e) => e.id !== id);
-    if (after.length === before.length) return false;
+    if (after.length === before.length) {
+      // 笔记被手改过、或这一餐已经不在文件里了，不要静默失败
+      notify('这条记录已经不在笔记里了，刷新一下面板', 3000);
+      this.refreshDashboard();
+      return false;
+    }
     await writeDay(this.app, this.settings, dateStr, after);
     notify('已删除这条记录');
     this.refreshDashboard();
@@ -2475,11 +2481,15 @@ class MealJournalPlugin extends Plugin {
   async askDelete(dateStr, entry) {
     const names = (entry.items || []).map((i) => i.name).filter(Boolean).join('、');
     const head = `${entry.time || ''} ${entry.type || ''}`.trim();
-    const ok = await new ConfirmModal(this.app, {
-      title: '删除这条记录？',
-      body: `${head} · ${round(entry.calories)} kcal\n${names || '（未识别食物）'}`,
-      cta: '删除',
-    }).openAndWait();
+    const ok = await new ConfirmModal(
+      this.app,
+      {
+        title: '删除这条记录？',
+        body: `${head} · ${round(entry.calories)} kcal\n${names || '（未识别食物）'}`,
+        cta: '删除',
+      },
+      this
+    ).openAndWait();
     if (!ok) return;
     await this.deleteEntry(dateStr, entry.id);
   }
