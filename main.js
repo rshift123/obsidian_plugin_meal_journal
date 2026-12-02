@@ -913,6 +913,17 @@ async function writeDay(app, settings, dateStr, entries) {
  * 笔记内渲染：```meal-log 代码块 → 卡片式 UI
  * ================================================================== */
 
+/** 详情区换内容时播一次进场动画（重启动画靠强制回流） */
+function playDetailIn(box) {
+  try {
+    box.classList.remove('mj-detail-in');
+    void box.offsetWidth;
+    box.classList.add('mj-detail-in');
+  } catch (e) {
+    /* ignore */
+  }
+}
+
 function renderNoteCards(el, data, plugin) {
   const entries = Array.isArray(data && data.entries) ? data.entries : [];
   const tg = (data && data.targets) || (plugin && plugin.settings && plugin.settings.targets) || DEFAULT_SETTINGS.targets;
@@ -1527,7 +1538,6 @@ class CalendarModal extends Modal {
     if (!this.detailEl) return;
     const box = this.detailEl;
     const gen = ++this._gen; // 本次请求的代号，视图一换就作废
-    box.empty();
     this.selectedDs = ds;
     try {
       const active = this.bodyEl.querySelector('.mj-cal-cell.is-selected');
@@ -1537,6 +1547,7 @@ class CalendarModal extends Modal {
       const entries = await this.plugin.readDayEntries(ds);
       // 读文件期间切了月份 / 改了视图，直接丢弃，别把旧日期的内容写进新界面
       if (gen !== this._gen || !box.parentNode) return;
+      box.empty();
       const t = sumTotals(entries);
       const tg = this.plugin.settings.targets;
 
@@ -1576,8 +1587,12 @@ class CalendarModal extends Modal {
       ensureIcon(jump, 'corner-right-up');
       box.classList.add('is-clickable');
       box.title = '点击打开当天笔记';
+
+      playDetailIn(box);
     } catch (e) {
+      box.empty();
       box.createDiv({ cls: 'mj-cal-detail-hint', text: '读取失败：' + (e.message || e) });
+      playDetailIn(box);
     }
   }
 
