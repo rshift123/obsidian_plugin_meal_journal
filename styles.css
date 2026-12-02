@@ -48,7 +48,16 @@
   --mj-dur-in: 200ms;
   --mj-dur-out: 150ms;
 
+  /* 统计用的强调色：深紫。浅色主题用 violet-700，深色主题换成能看清的 violet-400。
+     用户明确要求统计里不要出现红色，所以超标也用这个。 */
+  --mj-deep: #6d28d9;
+
   font-family: var(--font-interface);
+}
+
+body.theme-dark .mj-dash,
+body.theme-dark .mj-modal {
+  --mj-deep: #a78bfa;
 }
 
 /* ribbon 元素在插件容器之外，只能用自己独有的类名兜住，
@@ -492,25 +501,97 @@
   outline-offset: 2px;
 }
 
-/* 环形指标：不用 conic-gradient，改 SVG 描边，线头是圆的 */
-.mj-dash .mj-rings {
+/* 四项指标：2×2 卡片（图标 + 单位 + 数字 + 右侧小环） */
+.mj-dash .mj-stats {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: var(--mj-sp-2);
-  padding: 0 var(--mj-sp-1) var(--mj-sp-6);
+  grid-template-columns: 1fr 1fr;
+  gap: var(--mj-sp-3);
+  padding: 0 var(--mj-sp-1) var(--mj-sp-5);
 }
 
-.mj-dash .mj-ring-cell {
+.mj-dash .mj-stat {
   display: flex;
   flex-direction: column;
+  gap: var(--mj-sp-2);
+  padding: var(--mj-sp-3);
+  border-radius: var(--mj-r-lg);
+  background: var(--background-secondary);
+}
+
+.mj-dash .mj-stat-top {
+  display: flex;
   align-items: center;
+  gap: var(--mj-sp-1);
+  min-width: 0;
+}
+
+.mj-dash .mj-stat-icon {
+  display: flex;
+  flex: 0 0 20px;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+}
+
+.mj-dash .mj-stat-icon svg {
+  width: 17px;
+  height: 17px;
+  stroke-width: 2;
+}
+
+.mj-dash .mj-stat-icon span {
+  font-size: 15px;
+  line-height: 1;
+}
+
+.mj-dash .mj-stat-name {
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 400;
+  line-height: 1.2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-dash .mj-stat-body {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: var(--mj-sp-2);
 }
 
+.mj-dash .mj-stat-figs {
+  min-width: 0;
+}
+
+.mj-dash .mj-stat-unit {
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.2;
+}
+
+.mj-dash .mj-stat-val {
+  color: var(--text-normal);
+  font-size: 24px;
+  font-weight: 600;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 小环：44px，中间放百分比 */
 .mj-dash .mj-ring-wrap {
   position: relative;
   width: 68px;
   height: 68px;
+}
+
+.mj-dash .mj-ring-sm {
+  flex: 0 0 44px;
+  width: 44px;
+  height: 44px;
 }
 
 .mj-dash .mj-ring {
@@ -534,40 +615,18 @@
   transform: rotate(-90deg);
   transform-box: fill-box;
   transform-origin: 50% 50%;
-  transition: stroke-dasharray var(--mj-dur-in) var(--mj-ease-smooth);
+  transition: stroke-dasharray 720ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.mj-dash .mj-ring-inner {
+.mj-dash .mj-ring-pct {
   position: absolute;
   inset: 0;
   display: flex;
-  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 0;
-  pointer-events: none;
-}
-
-.mj-dash .mj-ring-val {
-  color: var(--text-normal);
-  font-size: var(--mj-fs-subhead);
+  font-size: 10px;
   font-weight: 600;
   line-height: 1;
-  font-variant-numeric: tabular-nums;
-}
-
-.mj-dash .mj-ring-unit {
-  color: var(--text-faint);
-  font-size: var(--mj-fs-caption);
-  line-height: 1;
-}
-
-.mj-dash .mj-ring-label {
-  color: var(--text-muted);
-  font-size: var(--mj-fs-caption);
-  font-weight: 400;
-  line-height: 1.3;
-  text-align: center;
   font-variant-numeric: tabular-nums;
 }
 
@@ -776,7 +835,7 @@
 }
 
 .mj-dash .mj-week-fill.is-over {
-  background: var(--color-red);
+  background: var(--mj-deep);
 }
 
 /* 今天之外的柱子压淡，视线先落在今天 */
@@ -927,18 +986,8 @@ body.is-mobile .mj-settings .setting-item-control button {
     font-size: var(--mj-fs-subhead);
   }
 
-  .mj-dash .mj-rings {
-    grid-template-columns: repeat(2, 1fr);
-    row-gap: var(--mj-sp-4);
-  }
-
-  .mj-dash .mj-ring-wrap {
-    width: 80px;
-    height: 80px;
-  }
-
-  .mj-dash .mj-ring-val {
-    font-size: var(--mj-fs-headline);
+  .mj-dash .mj-stat-val {
+    font-size: 22px;
   }
 
   .mj-dash .mj-add-btn {
@@ -1109,8 +1158,8 @@ body.is-mobile .mj-settings .setting-item-control button {
 }
 
 .mj-modal .mj-heat-cell.lv4 {
-  background: var(--color-red);
-  opacity: 0.85;
+  background: var(--mj-deep);
+  opacity: 0.9;
 }
 
 /* 图例里的格子不要透明度，否则颜色不一致 */
@@ -1175,5 +1224,324 @@ body.is-mobile .mj-settings .setting-item-control button {
 @media (prefers-reduced-motion: reduce) {
   .mj-notice {
     animation: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   统计：月历视图
+   ------------------------------------------------------------------ */
+
+.mj-modal .mj-cal-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-3);
+  margin-bottom: var(--mj-sp-4);
+}
+
+.mj-modal .mj-seg {
+  display: flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--mj-r-full);
+  background: var(--background-modifier-hover);
+}
+
+.mj-modal .mj-seg-btn {
+  min-height: 28px;
+  padding: 0 var(--mj-sp-3);
+  border: none;
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-seg-btn.is-active {
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.mj-modal .mj-cal-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-3);
+}
+
+.mj-modal .mj-nav-group {
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.mj-modal .mj-nav-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--mj-r-md);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: 18px;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-nav-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.mj-modal .mj-nav-label {
+  min-width: 52px;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-dow-row {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--mj-sp-1);
+  margin-bottom: var(--mj-sp-1);
+}
+
+.mj-modal .mj-cal-dow {
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  text-align: center;
+}
+
+.mj-modal .mj-cal-grid {
+  display: grid;
+  grid-template-columns: repeat(7, 1fr);
+  gap: var(--mj-sp-1);
+}
+
+.mj-modal .mj-cal-cell {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 56px;
+  padding: 4px;
+  border: none;
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+  color: var(--text-normal);
+  font-family: inherit;
+  box-shadow: none;
+  cursor: pointer;
+  overflow: hidden;
+  transition: transform var(--mj-dur-out) var(--mj-ease-out),
+    box-shadow var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-cal-cell:active {
+  transform: scale(0.97);
+}
+
+/* 用叠加层做深浅，避免依赖 color-mix（老 iOS 不支持） */
+.mj-modal .mj-cal-cell::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  background: var(--interactive-accent);
+  opacity: 0;
+  pointer-events: none;
+}
+
+.mj-modal .mj-cal-cell.lv1::before {
+  opacity: 0.12;
+}
+
+.mj-modal .mj-cal-cell.lv2::before {
+  opacity: 0.22;
+}
+
+.mj-modal .mj-cal-cell.lv3::before {
+  opacity: 0.34;
+}
+
+.mj-modal .mj-cal-cell.lv4::before {
+  background: var(--mj-deep);
+  opacity: 0.85;
+}
+
+.mj-modal .mj-cal-cell.lv4 {
+  color: var(--text-on-accent);
+}
+
+.mj-modal .mj-cal-cell.lv4 .mj-cal-kcal {
+  color: var(--text-on-accent);
+  opacity: 0.8;
+}
+
+.mj-modal .mj-cal-cell.is-blank {
+  background: transparent;
+  cursor: default;
+}
+
+.mj-modal .mj-cal-cell.is-blank::before {
+  display: none;
+}
+
+.mj-modal .mj-cal-cell.is-today {
+  box-shadow: inset 0 0 0 2px var(--interactive-accent);
+}
+
+.mj-modal .mj-cal-cell.is-selected {
+  box-shadow: inset 0 0 0 2px var(--text-normal);
+}
+
+.mj-modal .mj-cal-cell.is-future {
+  opacity: 0.45;
+}
+
+.mj-modal .mj-cal-day {
+  position: relative;
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-kcal {
+  position: relative;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+/* 当天详情 */
+.mj-modal .mj-cal-detail {
+  min-height: 72px;
+  margin-top: var(--mj-sp-4);
+  padding: var(--mj-sp-3);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-modal .mj-cal-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-2);
+}
+
+.mj-modal .mj-cal-detail-date {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+}
+
+.mj-modal .mj-cal-detail-sum {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-detail-nums {
+  display: flex;
+  gap: var(--mj-sp-4);
+  margin-bottom: var(--mj-sp-2);
+}
+
+.mj-modal .mj-cal-detail-val {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-detail-label {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1.2;
+}
+
+.mj-modal .mj-cal-detail-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mj-sp-1);
+}
+
+.mj-modal .mj-cal-detail-row {
+  display: flex;
+  align-items: baseline;
+  gap: var(--mj-sp-2);
+  font-size: var(--mj-fs-footnote);
+}
+
+.mj-modal .mj-cal-detail-time {
+  flex: 0 0 40px;
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-detail-type {
+  flex: 0 0 32px;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+}
+
+.mj-modal .mj-cal-detail-names {
+  flex: 1 1 auto;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-modal .mj-cal-detail-cal {
+  flex: 0 0 auto;
+  color: var(--text-normal);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-detail-hint {
+  color: var(--text-faint);
+  font-size: var(--mj-fs-footnote);
+  text-align: center;
+}
+
+@media (max-width: 460px) {
+  .mj-modal .mj-cal-cell {
+    min-height: 48px;
+    padding: 2px;
+  }
+
+  .mj-modal .mj-cal-day {
+    font-size: var(--mj-fs-footnote);
+  }
+
+  .mj-modal .mj-nav-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mj-modal .mj-seg-btn {
+    min-height: 36px;
   }
 }

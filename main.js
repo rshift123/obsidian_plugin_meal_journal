@@ -300,6 +300,16 @@ function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round(
   return `**${label}** ${round(val)} / ${round(target)} ${unit}\u3000${bar} ${p}%`;
 }
 
+
+/** Lucide 图标名在个别版本里可能缺失，空了就退成文字字形，别留白 */
+const ICON_FALLBACK = { flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧' };
+function ensureIcon(el, name) {
+  const svg = el.querySelector && el.querySelector('svg');
+  if (svg && svg.childElementCount) return;
+  el.empty();
+  el.createSpan({ text: ICON_FALLBACK[name] || '•' });
+}
+
 /**
  * 环形进度：SVG 描边比 conic-gradient 多一个圆线头（stroke-linecap），
  * 着色走 CSS 变量，跟随主题。pct 超过 100 时按 100 画，但文字仍显示真实值。
@@ -327,7 +337,15 @@ function buildRingSvg(pct, colorVar) {
   prog.setAttribute('r', String(r));
   prog.classList.add('mj-ring-prog');
   prog.style.stroke = colorVar;
-  prog.style.strokeDasharray = `${(c * p) / 100} ${c}`;
+  // 先归零，下一帧再给目标值，配合 CSS 过渡得到"从 0 长到当前"的动画
+  prog.style.strokeDasharray = `0 ${c}`;
+  if (typeof requestAnimationFrame === 'function') {
+    requestAnimationFrame(() => {
+      prog.style.strokeDasharray = `${(c * p) / 100} ${c}`;
+    });
+  } else {
+    prog.style.strokeDasharray = `${(c * p) / 100} ${c}`;
+  }
 
   svg.appendChild(track);
   svg.appendChild(prog);
@@ -1176,6 +1194,8 @@ class CalendarModal extends Modal {
   constructor(app, plugin) {
     super(app);
     this.plugin = plugin;
+    this.mode = 'month';
+    this.cursor = moment();
   }
 
   onOpen() {
@@ -1184,73 +1204,209 @@ class CalendarModal extends Modal {
     modalEl.addClass('mj-modal-wide');
     contentEl.empty();
     contentEl.addClass('mj-modal');
-
-    const settings = this.plugin.settings;
-    const target = num(settings.targets.calories) || 2000;
-    const data = this.plugin.collectDailyCalories();
-
     contentEl.createEl('h2', { text: '统计' });
 
-    const recorded = Object.keys(data);
-    const total = recorded.reduce((a, d) => a + num(data[d]), 0);
-    const avg = recorded.length ? Math.round(total / recorded.length) : 0;
-    const over = recorded.filter((d) => num(data[d]) > target).length;
+    this.data = this.plugin.collectDailyCalories();
+    this.target = num(this.plugin.settings.targets.calories) || 2000;
 
-    const sum = contentEl.createDiv({ cls: 'mj-cal-summary' });
-    const stat = (label, value, unit) => {
-      const cell = sum.createDiv({ cls: 'mj-cal-stat' });
-      cell.createDiv({ cls: 'mj-cal-stat-val', text: String(value) });
-      cell.createDiv({ cls: 'mj-cal-stat-label', text: unit ? `${label} · ${unit}` : label });
-    };
-    stat('记录天数', recorded.length, '天');
-    stat('日均', avg, 'kcal');
-    stat('超标', over, '天');
+    const head = contentEl.createDiv({ cls: 'mj-cal-head' });
+    const seg = head.createDiv({ cls: 'mj-seg' });
+    this.segBtns = {};
+    for (const [k, label] of [
+      ['month', '月'],
+      ['year', '年'],
+    ]) {
+      const b = seg.createEl('button', { cls: 'mj-seg-btn', text: label });
+      b.addEventListener('click', () => {
+        this.mode = k;
+        this.render();
+      });
+      this.segBtns[k] = b;
+    }
 
-    // ---- 热力图 ----
-    const weeks = 52;
-    const ws = settings.weekStart === 'monday' ? 1 : 0;
+    this.navEl = head.createDiv({ cls: 'mj-cal-nav' });
+    this.bodyEl = contentEl.createDiv({ cls: 'mj-cal-body' });
+
+    const actions = contentEl.createDiv({ cls: 'mj-actions' });
+    const close = actions.createEl('button', { text: '关闭', cls: 'mj-btn mj-btn-primary' });
+    close.addEventListener('click', () => this.close());
+
+    this.render();
+  }
+
+  level(ds) {
+    if (!(ds in this.data)) return 0;
+    const r = this.target > 0 ? num(this.data[ds]) / this.target : 0;
+    if (r <= 0) return 0;
+    if (r <= 0.4) return 1;
+    if (r <= 0.75) return 2;
+    if (r <= 1.0) return 3;
+    return 4;
+  }
+
+  render() {
+    for (const k of Object.keys(this.segBtns || {})) {
+      this.segBtns[k].toggleClass('is-active', this.mode === k);
+    }
+    this.renderNav();
+    this.bodyEl.empty();
+    if (this.mode === 'month') this.renderMonth();
+    else this.renderYear();
+  }
+
+  renderNav() {
+    const nav = this.navEl;
+    nav.empty();
+    // 年
+    const yG = nav.createDiv({ cls: 'mj-nav-group' });
+    const yPrev = yG.createEl('button', { cls: 'mj-nav-btn', text: '‹' });
+    yPrev.setAttribute('aria-label', '上一年');
+    yPrev.addEventListener('click', () => {
+      this.cursor = this.cursor.subtract(12, 'months');
+      this.render();
+    });
+    yG.createSpan({ cls: 'mj-nav-label', text: this.cursor.format('YYYY') });
+    const yNext = yG.createEl('button', { cls: 'mj-nav-btn', text: '›' });
+    yNext.setAttribute('aria-label', '下一年');
+    yNext.addEventListener('click', () => {
+      this.cursor = this.cursor.subtract(-12, 'months');
+      this.render();
+    });
+
+    if (this.mode === 'month') {
+      const mG = nav.createDiv({ cls: 'mj-nav-group' });
+      const mPrev = mG.createEl('button', { cls: 'mj-nav-btn', text: '‹' });
+      mPrev.setAttribute('aria-label', '上一月');
+      mPrev.addEventListener('click', () => {
+        this.cursor = this.cursor.subtract(1, 'months');
+        this.render();
+      });
+      mG.createSpan({ cls: 'mj-nav-label', text: this.cursor.format('M月') });
+      const mNext = mG.createEl('button', { cls: 'mj-nav-btn', text: '›' });
+      mNext.setAttribute('aria-label', '下一月');
+      mNext.addEventListener('click', () => {
+        this.cursor = this.cursor.subtract(-1, 'months');
+        this.render();
+      });
+    }
+  }
+
+  renderMonth() {
+    const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
     const todayStr = moment().format('YYYY-MM-DD');
-    const offset = (moment().day() - ws + 7) % 7;
-    const startOffset = offset + (weeks - 1) * 7;
+    const firstOfMonth = moment(this.cursor.format('YYYY-MM') + '-01');
+    const daysInMonth = firstOfMonth.daysInMonth();
+    const lead = (firstOfMonth.day() - ws + 7) % 7;
 
-    const level = (d) => {
-      if (!(d in data)) return 0;
-      const r = target > 0 ? num(data[d]) / target : 0;
-      if (r <= 0.4) return 1;
-      if (r <= 0.75) return 2;
-      if (r <= 1.0) return 3;
-      return 4;
-    };
+    const dows = [['日', '一', '二', '三', '四', '五', '六'], ['一', '二', '三', '四', '五', '六', '日']][ws];
+    const head = this.bodyEl.createDiv({ cls: 'mj-cal-dow-row' });
+    for (const d of dows) head.createDiv({ cls: 'mj-cal-dow', text: d });
 
-    const wrap = contentEl.createDiv({ cls: 'mj-heat' });
+    const grid = this.bodyEl.createDiv({ cls: 'mj-cal-grid' });
+    for (let i = 0; i < lead; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
+
+    for (let d = 1; d <= daysInMonth; d++) {
+      const ds = `${firstOfMonth.format('YYYY-MM')}-${String(d).padStart(2, '0')}`;
+      const lv = this.level(ds);
+      const cell = grid.createEl('button', { cls: `mj-cal-cell lv${lv}` });
+      cell.createSpan({ cls: 'mj-cal-day', text: String(d) });
+      if (ds === todayStr) cell.addClass('is-today');
+      if (ds > todayStr) cell.addClass('is-future');
+      if (ds in this.data) {
+        cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(this.data[ds])) });
+        cell.title = `${ds}　${round(this.data[ds])} kcal`;
+      } else {
+        cell.title = `${ds}　无记录`;
+      }
+      cell.setAttribute('aria-label', cell.title);
+      cell.addEventListener('click', () => this.showDay(ds, cell));
+    }
+
+    this.detailEl = this.bodyEl.createDiv({ cls: 'mj-cal-detail' });
+    this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '点某一天查看那天的统计' });
+  }
+
+  async showDay(ds, cell) {
+    if (!this.detailEl) return;
+    this.detailEl.empty();
+    try {
+      if (cell && this.bodyEl) {
+        const active = this.bodyEl.querySelector('.mj-cal-cell.is-selected');
+        if (active) active.removeClass('is-selected');
+        cell.addClass('is-selected');
+      }
+      const entries = await this.plugin.readDayEntries(ds);
+      const t = sumTotals(entries);
+      const tg = this.plugin.settings.targets;
+
+      const head = this.detailEl.createDiv({ cls: 'mj-cal-detail-head' });
+      head.createSpan({ cls: 'mj-cal-detail-date', text: moment(ds).format('M月D日 dddd') });
+      head.createSpan({ cls: 'mj-cal-detail-sum', text: `${round(t.calories)} / ${round(tg.calories)} kcal` });
+
+      const nums = this.detailEl.createDiv({ cls: 'mj-cal-detail-nums' });
+      const pair = (label, val, target, unit) => {
+        const box = nums.createDiv({ cls: 'mj-cal-detail-num' });
+        box.createDiv({ cls: 'mj-cal-detail-val', text: `${round(val)}${unit}` });
+        box.createDiv({ cls: 'mj-cal-detail-label', text: `${label} / ${round(target)}` });
+      };
+      pair('碳水', t.carbs, tg.carbs, 'g');
+      pair('蛋白', t.protein, tg.protein, 'g');
+      pair('脂肪', t.fat, tg.fat, 'g');
+
+      if (!entries.length) {
+        this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '这天没有记录' });
+        return;
+      }
+      const list = this.detailEl.createDiv({ cls: 'mj-cal-detail-list' });
+      for (const e of entries.sort(byTime)) {
+        const row = list.createDiv({ cls: 'mj-cal-detail-row' });
+        row.createSpan({ cls: 'mj-cal-detail-time', text: e.time || '--:--' });
+        row.createSpan({ cls: 'mj-cal-detail-type', text: e.type || '' });
+        row.createSpan({
+          cls: 'mj-cal-detail-names',
+          text: (e.items || []).map((i) => i.name).filter(Boolean).join('、') || '—',
+        });
+        row.createSpan({ cls: 'mj-cal-detail-cal', text: String(round(e.calories)) });
+      }
+    } catch (e) {
+      this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '读取失败：' + (e.message || e) });
+    }
+  }
+
+  renderYear() {
+    const weeks = 52;
+    const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
+    const todayStr = moment().format('YYYY-MM-DD');
+    const offset = (moment().day() - ws + 7) % 7 + (weeks - 1) * 7;
+
+    const wrap = this.bodyEl.createDiv({ cls: 'mj-heat' });
     const monthsRow = wrap.createDiv({ cls: 'mj-heat-months' });
     const body = wrap.createDiv({ cls: 'mj-heat-body' });
     const wd = body.createDiv({ cls: 'mj-heat-weekdays' });
-    ['', '一', '', '三', '', '五', ''].forEach((t) => wd.createDiv({ cls: 'mj-heat-wd', text: t }));
+    const dows = [['', '一', '', '三', '', '五', ''], ['一', '', '三', '', '五', '', '日']][ws];
+    dows.forEach((t) => wd.createDiv({ cls: 'mj-heat-wd', text: t }));
     const grid = body.createDiv({ cls: 'mj-heat-grid' });
 
     let lastMonth = '';
     for (let w = 0; w < weeks; w++) {
-      const firstDay = moment().subtract(startOffset - w * 7, 'days');
+      const firstDay = moment().subtract(offset - w * 7, 'days');
       const mLabel = firstDay.format('M月');
       const cell = monthsRow.createDiv({ cls: 'mj-heat-month' });
       if (mLabel !== lastMonth) {
         cell.textContent = mLabel;
         lastMonth = mLabel;
       }
-
       const col = grid.createDiv({ cls: 'mj-heat-week' });
       for (let i = 0; i < 7; i++) {
-        const d = moment().subtract(startOffset - (w * 7 + i), 'days');
+        const d = moment().subtract(offset - (w * 7 + i), 'days');
         const ds = d.format('YYYY-MM-DD');
-        const c = col.createDiv({ cls: `mj-heat-cell lv${level(ds)}` });
+        const c = col.createDiv({ cls: `mj-heat-cell lv${this.level(ds)}` });
         if (ds === todayStr) c.addClass('is-today');
         if (ds > todayStr) c.addClass('is-future');
-        c.title = ds in data ? `${ds}　${round(data[ds])} kcal` : `${ds}　无记录`;
+        c.title = ds in this.data ? `${ds}　${round(this.data[ds])} kcal` : `${ds}　无记录`;
       }
     }
 
-    // 手机上 52 周放不下，默认滚到最近的一周
     try {
       wrap.scrollLeft = wrap.scrollWidth;
       setTimeout(() => {
@@ -1260,14 +1416,10 @@ class CalendarModal extends Modal {
       /* ignore */
     }
 
-    const legend = contentEl.createDiv({ cls: 'mj-cal-legend' });
+    const legend = this.bodyEl.createDiv({ cls: 'mj-cal-legend' });
     legend.createSpan({ text: '少' });
     for (let i = 0; i <= 4; i++) legend.createDiv({ cls: `mj-heat-cell lv${i}` });
     legend.createSpan({ text: '多' });
-
-    const actions = contentEl.createDiv({ cls: 'mj-actions' });
-    const close = actions.createEl('button', { text: '关闭', cls: 'mj-btn mj-btn-primary' });
-    close.addEventListener('click', () => this.close());
   }
 
   onClose() {
@@ -1330,23 +1482,36 @@ class MealDashboardView extends ItemView {
     addBtn.addEventListener('click', () => this.plugin.openCapture());
 
     // 环形指标
-    const rings = root.createDiv({ cls: 'mj-rings' });
-    const ringDefs = [
-      { label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--color-red)' },
-      { label: '碳水', val: totals.carbs, target: tg.carbs, unit: 'g', color: 'var(--color-orange)' },
-      { label: '蛋白', val: totals.protein, target: tg.protein, unit: 'g', color: 'var(--color-blue)' },
-      { label: '脂肪', val: totals.fat, target: tg.fat, unit: 'g', color: 'var(--color-purple)' },
+    // 四项指标：2×2 卡片（图标 + 单位 + 大数字 + 右侧小环）
+    const stats = root.createDiv({ cls: 'mj-stats' });
+    const statDefs = [
+      { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-deep)', icon: 'flame' },
+      { key: 'carb', label: '碳水', val: totals.carbs, target: tg.carbs, unit: 'g', color: 'var(--color-orange)', icon: 'wheat' },
+      { key: 'prot', label: '蛋白', val: totals.protein, target: tg.protein, unit: 'g', color: 'var(--color-blue)', icon: 'drumstick' },
+      { key: 'fat', label: '脂肪', val: totals.fat, target: tg.fat, unit: 'g', color: 'var(--color-cyan)', icon: 'droplet' },
     ];
-    for (const r of ringDefs) {
+    for (const r of statDefs) {
       const pct = r.target > 0 ? Math.round((r.val / r.target) * 100) : 0;
-      const cell = rings.createDiv({ cls: 'mj-ring-cell' });
-      cell.setAttribute('aria-label', `${r.label}：${round(r.val)} / ${round(r.target)} ${r.unit}，${pct}%`);
-      const wrap = cell.createDiv({ cls: 'mj-ring-wrap' });
-      wrap.appendChild(buildRingSvg(pct, r.color));
-      const inner = wrap.createDiv({ cls: 'mj-ring-inner' });
-      inner.createDiv({ cls: 'mj-ring-val', text: String(round(r.val)) });
-      inner.createDiv({ cls: 'mj-ring-unit', text: r.unit });
-      cell.createDiv({ cls: 'mj-ring-label', text: `${r.label} ${pct}%` });
+      const card = stats.createDiv({ cls: `mj-stat mj-stat-${r.key}` });
+      card.setAttribute('aria-label', `${r.label}：${round(r.val)} / ${round(r.target)} ${r.unit}，${pct}%`);
+
+      const top = card.createDiv({ cls: 'mj-stat-top' });
+      const chip = top.createSpan({ cls: 'mj-stat-icon' });
+      chip.style.color = r.color;
+      setIcon(chip, r.icon);
+      ensureIcon(chip, r.icon);
+      top.createSpan({ cls: 'mj-stat-name', text: r.label });
+
+      const bodyEl = card.createDiv({ cls: 'mj-stat-body' });
+      const figs = bodyEl.createDiv({ cls: 'mj-stat-figs' });
+      figs.createDiv({ cls: 'mj-stat-unit', text: r.unit });
+      figs.createDiv({ cls: 'mj-stat-val', text: String(round(r.val)) });
+
+      const wrap = bodyEl.createDiv({ cls: 'mj-ring-wrap mj-ring-sm' });
+      const svg = buildRingSvg(pct, r.color);
+      wrap.appendChild(svg);
+      const pctEl = wrap.createDiv({ cls: 'mj-ring-pct', text: `${pct}%` });
+      pctEl.style.color = r.color;
     }
 
     // 今日餐次列表
