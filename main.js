@@ -43,6 +43,7 @@ const PROVIDER_PRESETS = {
   minimax: { label: 'MiniMax', base: 'https://api.minimax.chat/v1', model: '' },
   stepfun: { label: '阶跃星辰', base: 'https://api.stepfun.com/v1', model: '' },
   openai: { label: 'OpenAI', base: 'https://api.openai.com/v1', model: 'gpt-4o-mini' },
+  aimixhub: { label: 'AiMixHub（聚合）', base: 'https://aihubmix.com/v1', model: '' },
   gemini: { label: 'Google Gemini', base: 'https://generativelanguage.googleapis.com/v1beta/openai/', model: '' },
   openrouter: { label: 'OpenRouter（聚合）', base: 'https://openrouter.ai/api/v1', model: '' },
 };
@@ -152,6 +153,26 @@ confidence 取值：
 function num(v) {
   const n = Number(v);
   return Number.isFinite(n) ? n : 0;
+}
+
+/**
+ * 统一提示：默认 2 秒，末尾 150ms 渐隐。
+ * duration 传 0 表示常驻（用于"正在识别…"这类进度提示），此时不加渐隐动画。
+ */
+const NOTICE_MS = 2000;
+function notify(msg, ms) {
+  const dur = typeof ms === 'number' ? ms : NOTICE_MS;
+  const n = new Notice(msg, dur);
+  try {
+    if (n && n.noticeEl) {
+      n.noticeEl.addClass('mj-notice');
+      if (dur > 0) n.noticeEl.style.setProperty('--mj-notice-ms', `${dur}ms`);
+      else n.noticeEl.addClass('mj-notice-stay');
+    }
+  } catch (e) {
+    /* 老版本没有 noticeEl，忽略 */
+  }
+  return n;
 }
 
 function round(v) {
@@ -530,13 +551,14 @@ function renderManaged(entries, targets) {
           );
         }
       }
+      // AI 建议用引用块（它是插件给的内容），用户备注用斜体小字，不抢注意力
       if (e.note) {
         L.push('');
-        L.push(`> ${oneLine(e.note)}`);
+        L.push(`> 💡 ${oneLine(e.note)}`);
       }
       if (e.caption) {
         L.push('');
-        L.push(`> 备注：${oneLine(e.caption)}`);
+        L.push(`*备注：${oneLine(e.caption)}*`);
       }
     }
   }
@@ -690,7 +712,15 @@ async function callAI(settings, { images, caption, mealType }) {
     } catch (e) {
       /* keep */
     }
-    throw new Error(truncate(String(msg), 200));
+    msg = String(msg);
+    // 聚合平台（AiMixHub / OpenRouter 等）常见的两类坑，给一句能落地的提示
+    if (/cannot be served|not (found|exist)|no such model|model.*(unavailable|invalid|not supported)|does not exist/i.test(msg)) {
+      msg += '\n\n→ 该模型 ID 在你选的平台上不可用或未开通。去平台官网的模型列表确认准确 ID，' +
+        '或换一个名字里带 vl / vision / 4v 的视觉模型。';
+    } else if (/\b(401|403)\b|unauthor|invalid.*key|api.?key/i.test(msg)) {
+      msg += '\n\n→ 检查 API Key 是否填错、是否多了空格，以及该 Key 是否有这个模型的权限。';
+    }
+    throw new Error(truncate(msg, 400));
   }
 
   const data = res.json || {};
@@ -716,9 +746,12 @@ async function fetchModelList(settings) {
   }
   const data = res.json || {};
   const arr = Array.isArray(data.data) ? data.data : Array.isArray(data.models) ? data.models : [];
-  return arr
+  const ids = arr
     .map((m) => (typeof m === 'string' ? m : m.id || m.name || m.model))
     .filter((x) => typeof x === 'string' && x);
+  // 把看着支持视觉的排前面：聚合平台动辄几百个模型，混在一起根本挑不出来
+  const visionScore = (id) => (/vl|vision|4v|4\.\d?v|omni|multimodal|image|gpt-4o|gemini|claude/i.test(id) ? 1 : 0);
+  return ids.sort((a, b) => visionScore(b) - visionScore(a) || a.localeCompare(b));
 }
 
 /* ==================================================================
@@ -737,7 +770,7 @@ async function logMeal(plugin, payload) {
   }
 
   if (!settings.apiKey) {
-    new Notice('请先在「设置 → 餐食日记」中填写 API Key');
+    notify('请先在「设置 → 餐食日记」中填写 API Key');
     throw new Error('missing api key');
   }
 
@@ -819,7 +852,9 @@ async function readDayEntriesFrom(app, plugin, dateStr) {
 }
 
 async function writeDay(app, settings, dateStr, entries) {
-  const path = normalizePath(applyTemplate(settings.fileTemplate, moment(dateStr, 'YYYY-MM-DD')));
+  // 模板被清空时回退到默认路径，绝不能让 path 变成空字符串
+  const tpl = String(settings ? settings.fileTemplate : '').trim() || DEFAULT_SETTINGS.fileTemplate;
+  const path = normalizePath(applyTemplate(tpl, moment(dateStr, 'YYYY-MM-DD')));
   const folder = path.split('/').slice(0, -1).join('/');
   await ensureFolder(app, folder);
 
@@ -951,7 +986,7 @@ class CaptureModal extends Modal {
       for (const f of arr) {
         if (!f || !f.type || f.type.indexOf('image/') !== 0) continue;
         if (this.files.length >= MAX_IMAGES) {
-          new Notice(`最多 ${MAX_IMAGES} 张`);
+          notify(`最多 ${MAX_IMAGES} 张`);
           break;
         }
         this.files.push(f);
@@ -1029,13 +1064,13 @@ class CaptureModal extends Modal {
       const text = cap.value.trim();
       const files = this.files.slice();
       if (!files.length && !text) {
-        new Notice('拍张照，或者写一句吃了什么（如：馒头 100g）');
+        notify('拍张照，或者写一句吃了什么（如：馒头 100g）');
         return;
       }
       ok.disabled = true;
       cancel.disabled = true;
       ok.setText('识别中…');
-      const notice = new Notice(files.length ? '正在压缩图片…' : 'AI 正在估算…', 0);
+      const notice = notify(files.length ? '正在压缩图片…' : 'AI 正在估算…', 0);
       try {
         const images = [];
         for (let i = 0; i < files.length; i++) {
@@ -1051,23 +1086,23 @@ class CaptureModal extends Modal {
         });
         notice.hide();
         if (r && r.skipped) {
-          new Notice('没有写入：' + r.reason, 6000);
+          notify('没有写入：' + r.reason, 6000);
           ok.disabled = false;
           cancel.disabled = false;
           ok.setText('保存并识别');
           return;
         }
         const lowTip = r.entry.confidence === 'low' ? ' · 置信度低，建议核对' : '';
-        new Notice(
+        notify(
           `已记录 ${r.entry.type}：${round(r.entry.calories)} kcal（今日 ${round(r.totals.calories)} kcal）${lowTip}`,
-          lowTip ? 7000 : 5000
+          lowTip ? 4000 : 2000
         );
         this.plugin.refreshDashboard();
         this.close();
       } catch (e) {
         notice.hide();
         console.error(e);
-        new Notice('失败：' + (e && e.message ? e.message : e), 8000);
+        notify('失败：' + (e && e.message ? e.message : e), 8000);
         ok.disabled = false;
         cancel.disabled = false;
         ok.setText('保存并识别');
@@ -1134,6 +1169,113 @@ class ConfirmModal extends Modal {
 }
 
 /* ==================================================================
+ * 统计日历（GitHub 贡献图那种）
+ * ================================================================== */
+
+class CalendarModal extends Modal {
+  constructor(app, plugin) {
+    super(app);
+    this.plugin = plugin;
+  }
+
+  onOpen() {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass('mj-modal-shell');
+    modalEl.addClass('mj-modal-wide');
+    contentEl.empty();
+    contentEl.addClass('mj-modal');
+
+    const settings = this.plugin.settings;
+    const target = num(settings.targets.calories) || 2000;
+    const data = this.plugin.collectDailyCalories();
+
+    contentEl.createEl('h2', { text: '统计' });
+
+    const recorded = Object.keys(data);
+    const total = recorded.reduce((a, d) => a + num(data[d]), 0);
+    const avg = recorded.length ? Math.round(total / recorded.length) : 0;
+    const over = recorded.filter((d) => num(data[d]) > target).length;
+
+    const sum = contentEl.createDiv({ cls: 'mj-cal-summary' });
+    const stat = (label, value, unit) => {
+      const cell = sum.createDiv({ cls: 'mj-cal-stat' });
+      cell.createDiv({ cls: 'mj-cal-stat-val', text: String(value) });
+      cell.createDiv({ cls: 'mj-cal-stat-label', text: unit ? `${label} · ${unit}` : label });
+    };
+    stat('记录天数', recorded.length, '天');
+    stat('日均', avg, 'kcal');
+    stat('超标', over, '天');
+
+    // ---- 热力图 ----
+    const weeks = 52;
+    const ws = settings.weekStart === 'monday' ? 1 : 0;
+    const todayStr = moment().format('YYYY-MM-DD');
+    const offset = (moment().day() - ws + 7) % 7;
+    const startOffset = offset + (weeks - 1) * 7;
+
+    const level = (d) => {
+      if (!(d in data)) return 0;
+      const r = target > 0 ? num(data[d]) / target : 0;
+      if (r <= 0.4) return 1;
+      if (r <= 0.75) return 2;
+      if (r <= 1.0) return 3;
+      return 4;
+    };
+
+    const wrap = contentEl.createDiv({ cls: 'mj-heat' });
+    const monthsRow = wrap.createDiv({ cls: 'mj-heat-months' });
+    const body = wrap.createDiv({ cls: 'mj-heat-body' });
+    const wd = body.createDiv({ cls: 'mj-heat-weekdays' });
+    ['', '一', '', '三', '', '五', ''].forEach((t) => wd.createDiv({ cls: 'mj-heat-wd', text: t }));
+    const grid = body.createDiv({ cls: 'mj-heat-grid' });
+
+    let lastMonth = '';
+    for (let w = 0; w < weeks; w++) {
+      const firstDay = moment().subtract(startOffset - w * 7, 'days');
+      const mLabel = firstDay.format('M月');
+      const cell = monthsRow.createDiv({ cls: 'mj-heat-month' });
+      if (mLabel !== lastMonth) {
+        cell.textContent = mLabel;
+        lastMonth = mLabel;
+      }
+
+      const col = grid.createDiv({ cls: 'mj-heat-week' });
+      for (let i = 0; i < 7; i++) {
+        const d = moment().subtract(startOffset - (w * 7 + i), 'days');
+        const ds = d.format('YYYY-MM-DD');
+        const c = col.createDiv({ cls: `mj-heat-cell lv${level(ds)}` });
+        if (ds === todayStr) c.addClass('is-today');
+        if (ds > todayStr) c.addClass('is-future');
+        c.title = ds in data ? `${ds}　${round(data[ds])} kcal` : `${ds}　无记录`;
+      }
+    }
+
+    // 手机上 52 周放不下，默认滚到最近的一周
+    try {
+      wrap.scrollLeft = wrap.scrollWidth;
+      setTimeout(() => {
+        wrap.scrollLeft = wrap.scrollWidth;
+      }, 0);
+    } catch (e) {
+      /* ignore */
+    }
+
+    const legend = contentEl.createDiv({ cls: 'mj-cal-legend' });
+    legend.createSpan({ text: '少' });
+    for (let i = 0; i <= 4; i++) legend.createDiv({ cls: `mj-heat-cell lv${i}` });
+    legend.createSpan({ text: '多' });
+
+    const actions = contentEl.createDiv({ cls: 'mj-actions' });
+    const close = actions.createEl('button', { text: '关闭', cls: 'mj-btn mj-btn-primary' });
+    close.addEventListener('click', () => this.close());
+  }
+
+  onClose() {
+    this.contentEl.empty();
+  }
+}
+
+/* ==================================================================
  * 面板视图
  * ================================================================== */
 
@@ -1174,7 +1316,14 @@ class MealDashboardView extends ItemView {
     const titleBox = head.createDiv({ cls: 'mj-dash-title' });
     titleBox.createDiv({ cls: 'mj-dash-day', text: moment().format('M月D日 dddd') });
     titleBox.createDiv({ cls: 'mj-dash-sub', text: `${entries.length} 餐 · 今日进度` });
-    const addBtn = head.createEl('button', { cls: 'mj-add-btn' });
+    const headActions = head.createDiv({ cls: 'mj-head-actions' });
+    const statBtn = headActions.createEl('button', { cls: 'mj-stat-btn' });
+    statBtn.setAttribute('aria-label', '统计日历');
+    statBtn.title = '统计日历';
+    setIcon(statBtn, 'calendar-days');
+    statBtn.addEventListener('click', () => this.plugin.openCalendar());
+
+    const addBtn = headActions.createEl('button', { cls: 'mj-add-btn' });
     addBtn.setAttribute('aria-label', '记录这一餐');
     setIcon(addBtn, 'plus');
     addBtn.createSpan({ text: '记一餐' });
@@ -1411,7 +1560,7 @@ class MealJournalSettingTab extends PluginSettingTab {
             btn.setDisabled(true);
             btn.setButtonText('测试中…');
             setStatus('正在请求…', true);
-            const n = new Notice('正在测试 AI 连接…', 0);
+            const n = notify('正在测试 AI 连接…', 0);
             const t0 = Date.now();
             try {
               const r = await callAI(this.plugin.settings, { caption: '一个鸡蛋', mealType: '早餐' });
@@ -1419,12 +1568,12 @@ class MealJournalSettingTab extends PluginSettingTab {
               const names = (r.items || []).map((i) => i.name).join('、') || '（未列出食物）';
               const summary = `${names} ${round(r.calories)} kcal · C${round(r.carbs)} P${round(r.protein)} F${round(r.fat)}`;
               n.hide();
-              new Notice(`连接正常（${ms}ms）\n${summary}`, 8000);
+              notify(`连接正常（${ms}ms）\n${summary}`, 4000);
               setStatus(`✓ 正常 · ${ms}ms · ${summary}`, true);
             } catch (e) {
               n.hide();
               setStatus('✗ ' + (e && e.message ? e.message : e), false);
-              new Notice('测试失败：' + (e && e.message ? e.message : e), 10000);
+              notify('测试失败：' + (e && e.message ? e.message : e), 10000);
             } finally {
               btn.setDisabled(false);
               btn.setButtonText('测试');
@@ -1673,6 +1822,7 @@ class MealJournalPlugin extends Plugin {
     this.addCommand({ id: 'mj-capture-lunch', name: '记午餐', callback: () => this.openCapture('午餐') });
     this.addCommand({ id: 'mj-capture-dinner', name: '记晚餐', callback: () => this.openCapture('晚餐') });
     this.addCommand({ id: 'mj-dashboard', name: '打开饮食面板', callback: () => this.activateView() });
+    this.addCommand({ id: 'mj-calendar', name: '打开统计日历', callback: () => this.openCalendar() });
     this.addCommand({
       id: 'mj-undo-last',
       name: '删除今日最后一餐',
@@ -1680,7 +1830,7 @@ class MealJournalPlugin extends Plugin {
         const today = moment().format('YYYY-MM-DD');
         const entries = await this.readDayEntries(today);
         if (!entries.length) {
-          new Notice('今天还没有记录');
+          notify('今天还没有记录');
           return;
         }
         const last = [...entries].sort(byTime).pop();
@@ -1724,7 +1874,8 @@ class MealJournalPlugin extends Plugin {
   }
 
   dayPath(dateStr) {
-    return normalizePath(applyTemplate(this.settings.fileTemplate, moment(dateStr, 'YYYY-MM-DD')));
+    const tpl = String(this.settings.fileTemplate || '').trim() || DEFAULT_SETTINGS.fileTemplate;
+    return normalizePath(applyTemplate(tpl, moment(dateStr, 'YYYY-MM-DD')));
   }
 
   async readDayEntries(dateStr) {
@@ -1739,13 +1890,47 @@ class MealJournalPlugin extends Plugin {
     }
   }
 
+  /** 扫描记录文件夹，返回 { 'YYYY-MM-DD': kcal } */
+  collectDailyCalories() {
+    const sample = this.dayPath('2000-01-01');
+    const folder = sample.split('/').slice(0, -1).join('/');
+    const map = {};
+    let files = [];
+    try {
+      files = this.app.vault.getMarkdownFiles();
+    } catch (e) {
+      return map;
+    }
+    for (const f of files) {
+      if (folder) {
+        if (f.path.indexOf(folder + '/') !== 0) continue;
+      } else if (f.path.indexOf('/') >= 0) {
+        continue;
+      }
+      const cache = this.app.metadataCache.getFileCache(f);
+      const fm = (cache && cache.frontmatter) || {};
+      let date = fm.date ? String(fm.date).slice(0, 10) : '';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) {
+        const m = f.basename.match(/(\d{4}-\d{2}-\d{2})/);
+        date = m ? m[1] : '';
+      }
+      if (!date) continue;
+      map[date] = num(fm.calories);
+    }
+    return map;
+  }
+
+  openCalendar() {
+    new CalendarModal(this.app, this).open();
+  }
+
   /** 删掉一餐：确认后从当天的 mj-data 里移除并重写整篇，数字自动回算 */
   async deleteEntry(dateStr, id) {
     const before = await this.readDayEntries(dateStr);
     const after = before.filter((e) => e.id !== id);
     if (after.length === before.length) return false;
     await writeDay(this.app, this.settings, dateStr, after);
-    new Notice('已删除这条记录', 3000);
+    notify('已删除这条记录');
     this.refreshDashboard();
     return true;
   }
@@ -1774,7 +1959,7 @@ class MealJournalPlugin extends Plugin {
       if (leaf) await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     if (!leaf) {
-      new Notice('无法打开面板，请先打开一个笔记');
+      notify('无法打开面板，请先打开一个笔记');
       return;
     }
     workspace.revealLeaf(leaf);
@@ -1803,12 +1988,12 @@ class MealJournalPlugin extends Plugin {
     const settings = this.settings;
     const base = (settings.relayUrl || '').replace(/\/+$/, '');
     if (!base) {
-      if (manual) new Notice('还没设置中转服务地址');
+      if (manual) notify('还没设置中转服务地址');
       return;
     }
     if (this.pulling) return;
     this.pulling = true;
-    const progress = manual ? new Notice('正在拉取…', 0) : null;
+    const progress = manual ? notify('正在拉取…', 0) : null;
 
     try {
       const res = await requestUrl({
@@ -1860,7 +2045,7 @@ class MealJournalPlugin extends Plugin {
           acked.push(it.id);
         } catch (e) {
           console.error('[meal-journal] 处理收件失败', it.id, e);
-          if (manual) new Notice(`一条处理失败：${e.message || e}`, 6000);
+          if (manual) notify(`一条处理失败：${e.message || e}`, 6000);
         }
       }
 
@@ -1883,13 +2068,13 @@ class MealJournalPlugin extends Plugin {
         const parts = [];
         if (written) parts.push(`已写入 ${written} 条`);
         if (skipped) parts.push(`跳过 ${skipped} 条${lastSkip ? `（${lastSkip}）` : ''}`);
-        new Notice(parts.join('，'), skipped ? 7000 : 4000);
+        notify(parts.join('，'), skipped ? 3000 : 2000);
         if (written) this.refreshDashboard();
       } else if (manual) {
-        new Notice('收件箱是空的', 3000);
+        notify('收件箱是空的');
       }
     } catch (e) {
-      if (manual) new Notice('拉取失败：' + (e.message || e), 6000);
+      if (manual) notify('拉取失败：' + (e.message || e), 6000);
     } finally {
       if (progress) progress.hide();
       this.pulling = false;

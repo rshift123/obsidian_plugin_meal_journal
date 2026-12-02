@@ -417,6 +417,42 @@
 }
 
 /* 主操作：符号 + 文字的胶囊 */
+.mj-dash .mj-head-actions {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--mj-sp-2);
+}
+
+.mj-dash .mj-stat-btn {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  min-height: 0;
+  padding: 0;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--text-muted);
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color var(--mj-dur-out) var(--mj-ease-out),
+    color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-dash .mj-stat-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mj-dash .mj-stat-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
 .mj-dash .mj-add-btn {
   display: inline-flex;
   align-items: center;
@@ -743,6 +779,11 @@
   background: var(--color-red);
 }
 
+/* 今天之外的柱子压淡，视线先落在今天 */
+.mj-dash .mj-week-col:not(.is-today) .mj-week-fill {
+  opacity: 0.35;
+}
+
 .mj-dash .mj-week-label {
   color: var(--text-faint);
   font-size: var(--mj-fs-caption);
@@ -917,6 +958,19 @@ body.is-mobile .mj-settings .setting-item-control button {
     width: 44px;
     height: 44px;
   }
+
+  .mj-dash .mj-stat-btn {
+    width: 44px;
+    height: 44px;
+  }
+
+  .mj-modal .mj-cal-summary {
+    gap: var(--mj-sp-2);
+  }
+
+  .mj-modal .mj-cal-stat-val {
+    font-size: var(--mj-fs-headline);
+  }
 }
 
 /* ------------------------------------------------------------------
@@ -939,5 +993,187 @@ body.is-mobile .mj-settings .setting-item-control button {
   .mj-modal .mj-drop:active,
   .mj-dash .mj-add-btn:active {
     transform: none;
+  }
+}
+
+/* ------------------------------------------------------------------
+   统计日历（热力图）
+   ------------------------------------------------------------------ */
+
+.mj-modal-shell.mj-modal-wide {
+  max-width: min(880px, 94vw);
+}
+
+.mj-modal .mj-cal-summary {
+  display: flex;
+  gap: var(--mj-sp-3);
+  margin-bottom: var(--mj-sp-5);
+}
+
+.mj-modal .mj-cal-stat {
+  flex: 1 1 0;
+  padding: var(--mj-sp-3);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-modal .mj-cal-stat-val {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-title3);
+  font-weight: 600;
+  line-height: 1.1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-cal-stat-label {
+  margin-top: var(--mj-sp-1);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.3;
+}
+
+.mj-modal .mj-heat {
+  overflow-x: auto;
+  padding-bottom: var(--mj-sp-1);
+}
+
+.mj-modal .mj-heat-months {
+  display: flex;
+  gap: 3px;
+  height: 16px;
+  margin-left: 20px;
+}
+
+.mj-modal .mj-heat-month {
+  flex: 0 0 12px;
+  width: 12px;
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1;
+  white-space: nowrap;
+}
+
+.mj-modal .mj-heat-body {
+  display: flex;
+  gap: var(--mj-sp-1);
+}
+
+.mj-modal .mj-heat-weekdays {
+  display: flex;
+  flex: 0 0 16px;
+  flex-direction: column;
+  gap: 3px;
+  width: 16px;
+}
+
+.mj-modal .mj-heat-wd {
+  height: 12px;
+  color: var(--text-faint);
+  font-size: 9px;
+  line-height: 12px;
+  text-align: right;
+}
+
+.mj-modal .mj-heat-grid {
+  display: flex;
+  gap: 3px;
+}
+
+.mj-modal .mj-heat-week {
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.mj-modal .mj-heat-cell {
+  width: 12px;
+  height: 12px;
+  flex: 0 0 12px;
+  border-radius: 3px;
+  background: var(--background-modifier-border);
+}
+
+.mj-modal .mj-heat-cell.lv1 {
+  background: var(--interactive-accent);
+  opacity: 0.25;
+}
+
+.mj-modal .mj-heat-cell.lv2 {
+  background: var(--interactive-accent);
+  opacity: 0.45;
+}
+
+.mj-modal .mj-heat-cell.lv3 {
+  background: var(--interactive-accent);
+  opacity: 0.7;
+}
+
+.mj-modal .mj-heat-cell.lv4 {
+  background: var(--color-red);
+  opacity: 0.85;
+}
+
+/* 图例里的格子不要透明度，否则颜色不一致 */
+.mj-modal .mj-cal-legend .mj-heat-cell {
+  opacity: 1;
+}
+
+.mj-modal .mj-cal-legend .mj-heat-cell.lv1 {
+  background: var(--interactive-accent);
+  opacity: 0.25;
+}
+
+.mj-modal .mj-cal-legend .mj-heat-cell.lv2 {
+  opacity: 0.45;
+}
+
+.mj-modal .mj-cal-legend .mj-heat-cell.lv3 {
+  opacity: 0.7;
+}
+
+.mj-modal .mj-cal-legend .mj-heat-cell.lv4 {
+  opacity: 0.85;
+}
+
+.mj-modal .mj-heat-cell.is-today {
+  box-shadow: 0 0 0 1.5px var(--text-normal);
+}
+
+.mj-modal .mj-heat-cell.is-future {
+  opacity: 0.3;
+}
+
+.mj-modal .mj-cal-legend {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-1);
+  margin-top: var(--mj-sp-3);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+}
+
+/* ------------------------------------------------------------------
+   提示条：末尾渐隐（只作用于本插件创建的提示）
+   ------------------------------------------------------------------ */
+
+.mj-notice {
+  animation: mj-notice-fade 150ms cubic-bezier(0, 0, 0.58, 1) forwards;
+  animation-delay: calc(var(--mj-notice-ms, 2000ms) - 150ms);
+}
+
+.mj-notice.mj-notice-stay {
+  animation: none;
+}
+
+@keyframes mj-notice-fade {
+  to {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-notice {
+    animation: none;
   }
 }
