@@ -74,6 +74,7 @@ const DEFAULT_SETTINGS = {
   attachmentsFolder: 'MealLog/_images',
   saveImages: true,
   weekStart: 'sunday',
+  fontScale: 1,
 
   // ---- 目标值 ----
   targets: { calories: 2000, carbs: 250, protein: 120, fat: 70 },
@@ -149,6 +150,17 @@ confidence 取值：
 /* ==================================================================
  * 小工具
  * ================================================================== */
+
+/** 界面缩放：把倍率写成 CSS 变量，字号/图标/环径都按它算 */
+function applyScale(el, settings) {
+  try {
+    const raw = Number(settings && settings.fontScale);
+    const k = Number.isFinite(raw) && raw > 0 ? raw : 1;
+    if (el && el.style) el.style.setProperty('--mj-scale', String(k));
+  } catch (e) {
+    /* ignore */
+  }
+}
 
 function num(v) {
   const n = Number(v);
@@ -926,6 +938,7 @@ class CaptureModal extends Modal {
     const { contentEl, modalEl } = this;
     modalEl.addClass('mj-modal-shell');
     contentEl.empty();
+    applyScale(contentEl, this.plugin.settings);
     contentEl.addClass('mj-modal');
 
     contentEl.createEl('h2', { text: '记录这一餐' });
@@ -1161,6 +1174,7 @@ class ConfirmModal extends Modal {
     const { contentEl, modalEl } = this;
     modalEl.addClass('mj-modal-shell');
     contentEl.empty();
+    applyScale(contentEl, this.plugin.settings);
     contentEl.addClass('mj-modal');
     contentEl.createEl('h2', { text: this.opts.title || '确认' });
     if (this.opts.body) contentEl.createEl('p', { cls: 'mj-confirm-body', text: this.opts.body });
@@ -1195,7 +1209,10 @@ class CalendarModal extends Modal {
     super(app);
     this.plugin = plugin;
     this.mode = 'month';
+    this.lastMode = 'month';
     this.cursor = moment();
+    this.selectedDs = '';
+    this.ROWS = 6;
   }
 
   onOpen() {
@@ -1204,6 +1221,7 @@ class CalendarModal extends Modal {
     modalEl.addClass('mj-modal-wide');
     contentEl.empty();
     contentEl.addClass('mj-modal');
+    applyScale(contentEl, this.plugin.settings);
     contentEl.createEl('h2', { text: '统计' });
 
     this.data = this.plugin.collectDailyCalories();
@@ -1218,8 +1236,9 @@ class CalendarModal extends Modal {
     ]) {
       const b = seg.createEl('button', { cls: 'mj-seg-btn', text: label });
       b.addEventListener('click', () => {
+        if (this.mode === k) return;
         this.mode = k;
-        this.render();
+        this.render(0);
       });
       this.segBtns[k] = b;
     }
@@ -1231,7 +1250,7 @@ class CalendarModal extends Modal {
     const close = actions.createEl('button', { text: '关闭', cls: 'mj-btn mj-btn-primary' });
     close.addEventListener('click', () => this.close());
 
-    this.render();
+    this.render(0);
   }
 
   level(ds) {
@@ -1244,65 +1263,113 @@ class CalendarModal extends Modal {
     return 4;
   }
 
-  render() {
+  /**
+   * dir: 1 向下一月（内容从左滑进）、-1 向上一月、0 不做位移动画
+   * 月↔月用左右平移；月↔年高度差大，用淡入淡出 + 高度过渡
+   */
+  render(dir) {
+    const body = this.bodyEl;
+    const prevH = body.offsetHeight || 0;
+    const oldView = body.querySelector('.mj-view');
+    const wasMonth = this.lastMode === 'month';
+    this.lastMode = this.mode;
+
     for (const k of Object.keys(this.segBtns || {})) {
       this.segBtns[k].toggleClass('is-active', this.mode === k);
     }
     this.renderNav();
-    this.bodyEl.empty();
-    if (this.mode === 'month') this.renderMonth();
-    else this.renderYear();
+
+    const view = document.createElement('div');
+    view.className = `mj-view mj-view-${this.mode}`;
+    if (this.mode === 'month') this.buildMonth(view);
+    else this.buildYear(view);
+
+    if (!oldView) {
+      body.appendChild(view);
+      return;
+    }
+
+    const slide = this.mode === 'month' && wasMonth && (dir === 1 || dir === -1);
+
+    body.style.height = `${prevH}px`;
+    oldView.classList.add('mj-leaving');
+    // 起始位移必须在插入之前就打上，插入后下一帧再撤掉，过渡才一定会触发
+    view.classList.add(slide ? (dir > 0 ? 'mj-from-right' : 'mj-from-left') : 'mj-fade');
+    body.appendChild(view);
+
+    requestAnimationFrame(() => {
+      view.classList.remove('mj-from-right', 'mj-from-left', 'mj-fade');
+      oldView.classList.add(slide ? (dir > 0 ? 'mj-to-left' : 'mj-to-right') : 'mj-fade-out');
+      body.style.height = `${view.offsetHeight}px`;
+    });
+
+    setTimeout(() => {
+      if (oldView && oldView.parentNode) oldView.parentNode.removeChild(oldView);
+      body.style.height = '';
+    }, 320);
   }
 
   renderNav() {
     const nav = this.navEl;
     nav.empty();
-    // 年
-    const yG = nav.createDiv({ cls: 'mj-nav-group' });
-    const yPrev = yG.createEl('button', { cls: 'mj-nav-btn', text: '‹' });
-    yPrev.setAttribute('aria-label', '上一年');
-    yPrev.addEventListener('click', () => {
-      this.cursor = this.cursor.subtract(12, 'months');
-      this.render();
-    });
-    yG.createSpan({ cls: 'mj-nav-label', text: this.cursor.format('YYYY') });
-    const yNext = yG.createEl('button', { cls: 'mj-nav-btn', text: '›' });
-    yNext.setAttribute('aria-label', '下一年');
-    yNext.addEventListener('click', () => {
-      this.cursor = this.cursor.subtract(-12, 'months');
-      this.render();
-    });
+    const group = (onPrev, label, onNext, prevAria, nextAria) => {
+      const g = nav.createDiv({ cls: 'mj-nav-group' });
+      const p = g.createEl('button', { cls: 'mj-nav-btn', text: '‹' });
+      p.setAttribute('aria-label', prevAria);
+      p.addEventListener('click', onPrev);
+      g.createSpan({ cls: 'mj-nav-label', text: label });
+      const n = g.createEl('button', { cls: 'mj-nav-btn', text: '›' });
+      n.setAttribute('aria-label', nextAria);
+      n.addEventListener('click', onNext);
+    };
+
+    group(
+      () => {
+        this.cursor = this.cursor.subtract(12, 'months');
+        this.render(0);
+      },
+      this.cursor.format('YYYY'),
+      () => {
+        this.cursor = this.cursor.subtract(-12, 'months');
+        this.render(0);
+      },
+      '上一年',
+      '下一年'
+    );
 
     if (this.mode === 'month') {
-      const mG = nav.createDiv({ cls: 'mj-nav-group' });
-      const mPrev = mG.createEl('button', { cls: 'mj-nav-btn', text: '‹' });
-      mPrev.setAttribute('aria-label', '上一月');
-      mPrev.addEventListener('click', () => {
-        this.cursor = this.cursor.subtract(1, 'months');
-        this.render();
-      });
-      mG.createSpan({ cls: 'mj-nav-label', text: this.cursor.format('M月') });
-      const mNext = mG.createEl('button', { cls: 'mj-nav-btn', text: '›' });
-      mNext.setAttribute('aria-label', '下一月');
-      mNext.addEventListener('click', () => {
-        this.cursor = this.cursor.subtract(-1, 'months');
-        this.render();
-      });
+      group(
+        () => {
+          this.cursor = this.cursor.subtract(1, 'months');
+          this.render(-1);
+        },
+        this.cursor.format('M月'),
+        () => {
+          this.cursor = this.cursor.subtract(-1, 'months');
+          this.render(1);
+        },
+        '上一月',
+        '下一月'
+      );
     }
   }
 
-  renderMonth() {
+  buildMonth(view) {
     const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
     const todayStr = moment().format('YYYY-MM-DD');
     const firstOfMonth = moment(this.cursor.format('YYYY-MM') + '-01');
     const daysInMonth = firstOfMonth.daysInMonth();
     const lead = (firstOfMonth.day() - ws + 7) % 7;
 
-    const dows = [['日', '一', '二', '三', '四', '五', '六'], ['一', '二', '三', '四', '五', '六', '日']][ws];
-    const head = this.bodyEl.createDiv({ cls: 'mj-cal-dow-row' });
+    const dows = [
+      ['日', '一', '二', '三', '四', '五', '六'],
+      ['一', '二', '三', '四', '五', '六', '日'],
+    ][ws];
+
+    const head = view.createDiv({ cls: 'mj-cal-dow-row' });
     for (const d of dows) head.createDiv({ cls: 'mj-cal-dow', text: d });
 
-    const grid = this.bodyEl.createDiv({ cls: 'mj-cal-grid' });
+    const grid = view.createDiv({ cls: 'mj-cal-grid' });
     for (let i = 0; i < lead; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
 
     for (let d = 1; d <= daysInMonth; d++) {
@@ -1314,76 +1381,109 @@ class CalendarModal extends Modal {
       if (ds > todayStr) cell.addClass('is-future');
       if (ds in this.data) {
         cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(this.data[ds])) });
-        cell.title = `${ds}　${round(this.data[ds])} kcal`;
-      } else {
-        cell.title = `${ds}　无记录`;
       }
-      cell.setAttribute('aria-label', cell.title);
+      const label = ds in this.data ? `${ds}　${round(this.data[ds])} kcal` : `${ds}　无记录`;
+      cell.title = label;
+      cell.setAttribute('aria-label', label);
       cell.addEventListener('click', () => this.showDay(ds, cell));
     }
 
-    this.detailEl = this.bodyEl.createDiv({ cls: 'mj-cal-detail' });
-    this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '点某一天查看那天的统计' });
+    // 统一补齐到 6 行，保证不同月份高度一致，切换时不会跳动
+    const total = this.ROWS * 7;
+    const filled = lead + daysInMonth;
+    for (let i = filled; i < total; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
+
+    this.detailEl = view.createDiv({ cls: 'mj-cal-detail' });
+    this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '点某一天查看当天统计' });
+    this.selectedDs = '';
   }
 
   async showDay(ds, cell) {
     if (!this.detailEl) return;
-    this.detailEl.empty();
+    const box = this.detailEl;
+    box.empty();
+    this.selectedDs = ds;
     try {
-      if (cell && this.bodyEl) {
-        const active = this.bodyEl.querySelector('.mj-cal-cell.is-selected');
-        if (active) active.removeClass('is-selected');
-        cell.addClass('is-selected');
-      }
+      const active = this.bodyEl.querySelector('.mj-cal-cell.is-selected');
+      if (active) active.classList.remove('is-selected');
+      if (cell) cell.classList.add('is-selected');
+
       const entries = await this.plugin.readDayEntries(ds);
       const t = sumTotals(entries);
       const tg = this.plugin.settings.targets;
 
-      const head = this.detailEl.createDiv({ cls: 'mj-cal-detail-head' });
-      head.createSpan({ cls: 'mj-cal-detail-date', text: moment(ds).format('M月D日 dddd') });
-      head.createSpan({ cls: 'mj-cal-detail-sum', text: `${round(t.calories)} / ${round(tg.calories)} kcal` });
+      const head = box.createDiv({ cls: 'mj-cal-detail-head' });
+      head.createDiv({ cls: 'mj-cal-detail-date', text: moment(ds).format('M月D日 dddd') });
+      head.createDiv({ cls: 'mj-cal-detail-sum', text: `${round(t.calories)} / ${round(tg.calories)} kcal` });
 
-      const nums = this.detailEl.createDiv({ cls: 'mj-cal-detail-nums' });
-      const pair = (label, val, target, unit) => {
-        const box = nums.createDiv({ cls: 'mj-cal-detail-num' });
-        box.createDiv({ cls: 'mj-cal-detail-val', text: `${round(val)}${unit}` });
-        box.createDiv({ cls: 'mj-cal-detail-label', text: `${label} / ${round(target)}` });
+      const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
+      const pair = (label, val, target) => {
+        const el = nums.createDiv({ cls: 'mj-cal-detail-num' });
+        el.createDiv({ cls: 'mj-cal-detail-val', text: `${round(val)}g` });
+        el.createDiv({ cls: 'mj-cal-detail-label', text: `${label} / ${round(target)}` });
       };
-      pair('碳水', t.carbs, tg.carbs, 'g');
-      pair('蛋白', t.protein, tg.protein, 'g');
-      pair('脂肪', t.fat, tg.fat, 'g');
+      pair('碳水', t.carbs, tg.carbs);
+      pair('蛋白', t.protein, tg.protein);
+      pair('脂肪', t.fat, tg.fat);
 
-      if (!entries.length) {
-        this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '这天没有记录' });
-        return;
+      if (entries.length) {
+        const list = box.createDiv({ cls: 'mj-cal-detail-list' });
+        for (const e of entries.slice().sort(byTime)) {
+          const row = list.createDiv({ cls: 'mj-cal-detail-row' });
+          row.createSpan({ cls: 'mj-cal-detail-time', text: e.time || '--:--' });
+          row.createSpan({ cls: 'mj-cal-detail-type', text: e.type || '' });
+          row.createSpan({
+            cls: 'mj-cal-detail-names',
+            text: (e.items || []).map((i) => i.name).filter(Boolean).join('、') || '—',
+          });
+          row.createSpan({ cls: 'mj-cal-detail-cal', text: String(round(e.calories)) });
+        }
+      } else {
+        box.createDiv({ cls: 'mj-cal-detail-hint', text: '这天没有记录' });
       }
-      const list = this.detailEl.createDiv({ cls: 'mj-cal-detail-list' });
-      for (const e of entries.sort(byTime)) {
-        const row = list.createDiv({ cls: 'mj-cal-detail-row' });
-        row.createSpan({ cls: 'mj-cal-detail-time', text: e.time || '--:--' });
-        row.createSpan({ cls: 'mj-cal-detail-type', text: e.type || '' });
-        row.createSpan({
-          cls: 'mj-cal-detail-names',
-          text: (e.items || []).map((i) => i.name).filter(Boolean).join('、') || '—',
-        });
-        row.createSpan({ cls: 'mj-cal-detail-cal', text: String(round(e.calories)) });
-      }
+
+      box.createDiv({ cls: 'mj-cal-detail-open', text: '打开当天笔记 ›' });
+      box.classList.add('is-clickable');
+      box.title = '点击打开当天笔记';
     } catch (e) {
-      this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '读取失败：' + (e.message || e) });
+      box.createDiv({ cls: 'mj-cal-detail-hint', text: '读取失败：' + (e.message || e) });
     }
   }
 
-  renderYear() {
+  async openDayFile(ds) {
+    if (!ds) return;
+    const path = this.plugin.dayPath(ds);
+    const file = this.app.vault.getAbstractFileByPath(path);
+    if (!file || !(file instanceof TFile)) {
+      notify('这天还没有记录文件');
+      return;
+    }
+    try {
+      this.modalEl.addClass('mj-closing');
+    } catch (e) {
+      /* ignore */
+    }
+    setTimeout(() => {
+      this.close();
+      const leaf = this.app.workspace.getLeaf(false);
+      if (leaf && leaf.openFile) leaf.openFile(file);
+    }, 160);
+  }
+
+  buildYear(view) {
     const weeks = 52;
     const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
     const todayStr = moment().format('YYYY-MM-DD');
-    const offset = (moment().day() - ws + 7) % 7 + (weeks - 1) * 7;
+    const offset = ((moment().day() - ws + 7) % 7) + (weeks - 1) * 7;
 
-    const wrap = this.bodyEl.createDiv({ cls: 'mj-heat' });
+    const wrap = view.createDiv({ cls: 'mj-heat' });
     const monthsRow = wrap.createDiv({ cls: 'mj-heat-months' });
     const body = wrap.createDiv({ cls: 'mj-heat-body' });
     const wd = body.createDiv({ cls: 'mj-heat-weekdays' });
-    const dows = [['', '一', '', '三', '', '五', ''], ['一', '', '三', '', '五', '', '日']][ws];
+    const dows = [
+      ['', '一', '', '三', '', '五', ''],
+      ['一', '', '三', '', '五', '', '日'],
+    ][ws];
     dows.forEach((t) => wd.createDiv({ cls: 'mj-heat-wd', text: t }));
     const grid = body.createDiv({ cls: 'mj-heat-grid' });
 
@@ -1407,16 +1507,12 @@ class CalendarModal extends Modal {
       }
     }
 
-    try {
+    wrap.scrollLeft = wrap.scrollWidth;
+    setTimeout(() => {
       wrap.scrollLeft = wrap.scrollWidth;
-      setTimeout(() => {
-        wrap.scrollLeft = wrap.scrollWidth;
-      }, 0);
-    } catch (e) {
-      /* ignore */
-    }
+    }, 0);
 
-    const legend = this.bodyEl.createDiv({ cls: 'mj-cal-legend' });
+    const legend = view.createDiv({ cls: 'mj-cal-legend' });
     legend.createSpan({ text: '少' });
     for (let i = 0; i <= 4; i++) legend.createDiv({ cls: `mj-heat-cell lv${i}` });
     legend.createSpan({ text: '多' });
@@ -1457,6 +1553,7 @@ class MealDashboardView extends ItemView {
     const root = this.contentEl;
     root.empty();
     root.addClass('mj-dash');
+    applyScale(root, this.plugin.settings);
 
     const today = moment().format('YYYY-MM-DD');
     const entries = await this.plugin.readDayEntries(today);
@@ -1583,6 +1680,7 @@ class MealJournalSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.addClass('mj-settings');
     const s = this.plugin.settings;
+    applyScale(containerEl, s);
 
     containerEl.createEl('h2', { text: 'Meal Journal' });
 
@@ -1865,7 +1963,23 @@ class MealJournalSettingTab extends PluginSettingTab {
       ['fat', '脂肪 (g)', '70'],
     ];
     for (const [key, label, ph] of tgDefs) {
-      new Setting(containerEl).setName(label).addText((t) => {
+  
+    new Setting(containerEl)
+      .setName('界面字号')
+      .setDesc('同时放大面板与弹窗里的文字和图标，格子、圆环会跟着一起放大。')
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ '0.9': '小', '1': '标准', '1.12': '大', '1.25': '特大' })
+          .setValue(String(s.fontScale || 1))
+          .onChange(async (v) => {
+            s.fontScale = Number(v) || 1;
+            await this.plugin.saveSettings();
+            applyScale(containerEl, s);
+            this.plugin.refreshDashboard();
+          })
+      );
+
+    new Setting(containerEl).setName(label).addText((t) => {
         t.inputEl.type = 'number';
         t.setPlaceholder(ph)
           .setValue(String(s.targets[key]))

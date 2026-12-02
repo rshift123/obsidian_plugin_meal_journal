@@ -33,13 +33,16 @@
   --mj-r-lg: var(--radius-l, 16px);
   --mj-r-full: 9999px;
 
+  /* 界面缩放：设置里可选 0.9 / 1 / 1.12 / 1.25，所有字号与图标按它等比放大 */
+  --mj-scale: 1;
+
   /* 字号阶梯：Caption 11 / Footnote 13 / Subhead 15 / Headline 17 / Title3 20 / Title2 22 */
-  --mj-fs-caption: 11px;
-  --mj-fs-footnote: 13px;
-  --mj-fs-subhead: 15px;
-  --mj-fs-headline: 17px;
-  --mj-fs-title3: 20px;
-  --mj-fs-title2: 22px;
+  --mj-fs-caption: calc(11px * var(--mj-scale));
+  --mj-fs-footnote: calc(13px * var(--mj-scale));
+  --mj-fs-subhead: calc(15px * var(--mj-scale));
+  --mj-fs-headline: calc(17px * var(--mj-scale));
+  --mj-fs-title3: calc(20px * var(--mj-scale));
+  --mj-fs-title2: calc(22px * var(--mj-scale));
 
   /* 缓动：进入用 spring，退出用 ease-out + 更短 */
   --mj-ease-smooth: cubic-bezier(0.4, 0, 0.2, 1);
@@ -527,16 +530,16 @@ body.theme-dark .mj-modal {
 
 .mj-dash .mj-stat-icon {
   display: flex;
-  flex: 0 0 20px;
+  flex: 0 0 calc(20px * var(--mj-scale));
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: calc(20px * var(--mj-scale));
+  height: calc(20px * var(--mj-scale));
 }
 
 .mj-dash .mj-stat-icon svg {
-  width: 17px;
-  height: 17px;
+  width: calc(18px * var(--mj-scale));
+  height: calc(18px * var(--mj-scale));
   stroke-width: 2;
 }
 
@@ -574,7 +577,7 @@ body.theme-dark .mj-modal {
 
 .mj-dash .mj-stat-val {
   color: var(--text-normal);
-  font-size: 24px;
+  font-size: min(calc(26px * var(--mj-scale)), 30px);
   font-weight: 600;
   line-height: 1.15;
   letter-spacing: -0.01em;
@@ -589,9 +592,9 @@ body.theme-dark .mj-modal {
 }
 
 .mj-dash .mj-ring-sm {
-  flex: 0 0 44px;
-  width: 44px;
-  height: 44px;
+  flex: 0 0 calc(52px * var(--mj-scale));
+  width: calc(52px * var(--mj-scale));
+  height: calc(52px * var(--mj-scale));
 }
 
 .mj-dash .mj-ring {
@@ -605,12 +608,12 @@ body.theme-dark .mj-modal {
 .mj-dash .mj-ring-track {
   fill: none;
   stroke: var(--background-modifier-border);
-  stroke-width: 7;
+  stroke-width: 9;
 }
 
 .mj-dash .mj-ring-prog {
   fill: none;
-  stroke-width: 7;
+  stroke-width: 9;
   stroke-linecap: round;
   transform: rotate(-90deg);
   transform-box: fill-box;
@@ -624,7 +627,7 @@ body.theme-dark .mj-modal {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 10px;
+  font-size: calc(11px * var(--mj-scale));
   font-weight: 600;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1340,7 +1343,7 @@ body.is-mobile .mj-settings .setting-item-control button {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  min-height: 56px;
+  min-height: calc(56px * var(--mj-scale));
   padding: 4px;
   border: none;
   border-radius: var(--mj-r-md);
@@ -1543,5 +1546,98 @@ body.is-mobile .mj-settings .setting-item-control button {
 
   .mj-modal .mj-seg-btn {
     min-height: 36px;
+  }
+}
+
+/* ------------------------------------------------------------------
+   统计：视图切换与跳转动效
+   ------------------------------------------------------------------ */
+
+.mj-modal .mj-cal-body {
+  position: relative;
+  overflow: hidden;
+  transition: height 280ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mj-modal .mj-view {
+  transition: transform 280ms cubic-bezier(0.22, 1, 0.36, 1), opacity 280ms ease-out;
+  will-change: transform;
+}
+
+/* 旧视图脱离文档流，新视图接管高度 */
+.mj-modal .mj-view.mj-leaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+}
+
+.mj-modal .mj-view.mj-from-right {
+  transform: translateX(100%);
+  opacity: 0.4;
+}
+
+.mj-modal .mj-view.mj-from-left {
+  transform: translateX(-100%);
+  opacity: 0.4;
+}
+
+.mj-modal .mj-view.mj-to-left {
+  transform: translateX(-100%);
+  opacity: 0.4;
+}
+
+.mj-modal .mj-view.mj-to-right {
+  transform: translateX(100%);
+  opacity: 0.4;
+}
+
+.mj-modal .mj-view.mj-fade {
+  opacity: 0;
+}
+
+.mj-modal .mj-view.mj-fade-out {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  opacity: 0;
+}
+
+/* 点开某天后，详情区可点击跳转到当天笔记 */
+.mj-modal .mj-cal-detail.is-clickable {
+  cursor: pointer;
+  transition: background-color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-cal-detail.is-clickable:hover {
+  background: var(--background-modifier-hover);
+}
+
+.mj-modal .mj-cal-detail-open {
+  margin-top: var(--mj-sp-2);
+  color: var(--text-accent);
+  font-size: var(--mj-fs-caption);
+  text-align: right;
+}
+
+.mj-modal .mj-cal-detail-head {
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+}
+
+/* 关闭弹窗时的淡出，让"跳转到笔记"不那么生硬 */
+.mj-modal-shell.mj-closing {
+  opacity: 0;
+  transform: scale(0.98);
+  transition: opacity 160ms ease-out, transform 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-modal .mj-cal-body,
+  .mj-modal .mj-view,
+  .mj-modal-shell.mj-closing {
+    transition-duration: 0.01ms;
   }
 }
