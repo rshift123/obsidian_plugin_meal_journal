@@ -75,6 +75,7 @@ const DEFAULT_SETTINGS = {
   saveImages: true,
   weekStart: 'sunday',
   fontScale: 1,
+  writeFrontmatter: false,
 
   // ---- 目标值 ----
   targets: { calories: 2000, carbs: 250, protein: 120, fat: 70 },
@@ -501,6 +502,25 @@ function setNoteBlock(content, payload) {
   return out.replace(/\n{3,}/g, '\n\n');
 }
 
+/** 只摘掉本插件写的几个键；用户自己的属性一律不动，空了才整块删除 */
+const MJ_FM_KEYS = ['date', 'calories', 'carbs_g', 'protein_g', 'fat_g', 'meal_count'];
+function stripManagedFrontmatter(content) {
+  const text = String(content);
+  const m = text.match(/^---\r?\n([\s\S]*?)\r?\n---\r?\n?/);
+  if (!m) return text;
+  const keep = m[1]
+    .split(/\r?\n/)
+    .filter((line) => {
+      if (!line.trim()) return false;
+      if (MJ_FM_KEYS.some((k) => new RegExp('^' + k + '\\s*:').test(line))) return false;
+      if (line.trim().replace(/\s+/g, '') === 'tags:[meal-log]') return false;
+      return true;
+    });
+  const rest = text.slice(m[0].length);
+  if (!keep.length) return rest.replace(/^\r?\n+/, '');
+  return '---\n' + keep.join('\n') + '\n---\n' + rest;
+}
+
 function setScalar(fmText, key, value) {
   const re = new RegExp('^' + key.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '\\s*:.*$', 'm');
   if (re.test(fmText)) return fmText.replace(re, `${key}: ${value}`);
@@ -509,14 +529,22 @@ function setScalar(fmText, key, value) {
 
 function setFrontmatter(content, kv) {
   const m = String(content).match(/^---\r?\n([\s\S]*?)\r?\n---/);
-  if (!m) return content;
+  if (!m) {
+    const lines = Object.entries(kv).map(([k, v]) => (Array.isArray(v) ? `${k}: [${v.join(', ')}]` : `${k}: ${v}`));
+    return `---\n${lines.join('\n')}\n---\n\n` + String(content).replace(/^\s+/, '');
+  }
   let fm = m[1];
-  for (const [k, v] of Object.entries(kv)) fm = setScalar(fm, k, v);
+  for (const [k, v] of Object.entries(kv)) {
+    // 用户自己写过 tags 就别动
+    if (k === 'tags' && /^tags\s*:/m.test(fm)) continue;
+    fm = setScalar(fm, k, v);
+  }
   return content.replace(m[0], `---\n${fm}\n---`);
 }
 
-function skeleton(dateStr) {
-  return `---
+function skeleton(dateStr, withFm) {
+  const fm = withFm
+    ? `---
 date: ${dateStr}
 calories: 0
 carbs_g: 0
@@ -526,7 +554,9 @@ meal_count: 0
 tags: [meal-log]
 ---
 
-# ${dateStr} 饮食记录
+`
+    : '';
+  return `${fm}# ${dateStr} 饮食记录
 
 <!-- 下面的 meal-log 代码块由插件渲染成卡片，改数字请改块里的 JSON -->
 
@@ -847,7 +877,7 @@ async function writeDay(app, settings, dateStr, entries) {
   if (file && file instanceof TFile) {
     content = await app.vault.read(file);
   } else {
-    content = skeleton(dateStr);
+    content = skeleton(dateStr, !!settings.writeFrontmatter);
   }
 
   const totals = sumTotals(entries);
@@ -855,16 +885,21 @@ async function writeDay(app, settings, dateStr, entries) {
   // 注意：如果用户把 fileTemplate 指到了自己的日记文件，绝不能覆盖原有内容，
   // 这里只在文件为空时铺骨架，其余情况一律"追加受管区块"。
   let next = content;
-  if (!next.trim()) next = skeleton(dateStr);
+  if (!next.trim()) next = skeleton(dateStr, !!settings.writeFrontmatter);
   next = setNoteBlock(next, { v: 1, date: dateStr, targets: settings.targets, entries });
-  next = setFrontmatter(next, {
-    date: dateStr,
-    calories: round(totals.calories),
-    carbs_g: round(totals.carbs),
-    protein_g: round(totals.protein),
-    fat_g: round(totals.fat),
-    meal_count: entries.length,
-  });
+  if (settings.writeFrontmatter) {
+    next = setFrontmatter(next, {
+      date: dateStr,
+      calories: round(totals.calories),
+      carbs_g: round(totals.carbs),
+      protein_g: round(totals.protein),
+      fat_g: round(totals.fat),
+      meal_count: entries.length,
+      tags: ['meal-log'],
+    });
+  } else {
+    next = stripManagedFrontmatter(next);
+  }
 
   if (file && file instanceof TFile) {
     await app.vault.modify(file, next);
@@ -1290,7 +1325,7 @@ class CalendarModal extends Modal {
     this._gen = 0;
   }
 
-  onOpen() {
+  async onOpen() {
     const { contentEl, modalEl } = this;
     modalEl.addClass('mj-modal-shell');
     modalEl.addClass('mj-modal-wide');
@@ -1299,7 +1334,7 @@ class CalendarModal extends Modal {
     applyScale(contentEl, this.plugin.settings);
     contentEl.createEl('h2', { text: '统计' });
 
-    this.data = this.plugin.collectDailyCalories();
+    this.data = await this.plugin.collectDailyCalories();
     this.target = num(this.plugin.settings.targets.calories) || 2000;
 
     const head = contentEl.createDiv({ cls: 'mj-cal-head' });
@@ -1677,10 +1712,10 @@ class MealDashboardView extends ItemView {
     // 四项指标：2×2 卡片（图标 + 单位 + 大数字 + 右侧小环）
     const stats = root.createDiv({ cls: 'mj-stats' });
     const statDefs = [
-      { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-deep)', icon: 'flame' },
-      { key: 'carb', label: '碳水', val: totals.carbs, target: tg.carbs, unit: 'g', color: 'var(--color-orange)', icon: 'wheat' },
-      { key: 'prot', label: '蛋白', val: totals.protein, target: tg.protein, unit: 'g', color: 'var(--color-blue)', icon: 'drumstick' },
-      { key: 'fat', label: '脂肪', val: totals.fat, target: tg.fat, unit: 'g', color: 'var(--color-cyan)', icon: 'droplet' },
+      { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-good)', icon: 'flame' },
+      { key: 'carb', label: '碳水', val: totals.carbs, target: tg.carbs, unit: 'g', color: 'var(--mj-c)', icon: 'wheat' },
+      { key: 'prot', label: '蛋白', val: totals.protein, target: tg.protein, unit: 'g', color: 'var(--mj-p)', icon: 'drumstick' },
+      { key: 'fat', label: '脂肪', val: totals.fat, target: tg.fat, unit: 'g', color: 'var(--mj-f)', icon: 'droplet' },
     ];
     for (const r of statDefs) {
       const pct = r.target > 0 ? Math.round((r.val / r.target) * 100) : 0;
@@ -1770,6 +1805,30 @@ class MealJournalSettingTab extends PluginSettingTab {
     this.plugin = plugin;
   }
 
+  /** 把「可选模型」下拉渲染进占位容器；animate=true 时带一段淡入上浮 */
+  renderModelPicker(el, s, animate) {
+    if (!el) return;
+    el.empty();
+    const ids = Array.isArray(this.plugin.modelCache) ? this.plugin.modelCache : [];
+    if (!ids.length) return;
+    const setting = new Setting(el)
+      .setName('可选模型')
+      .setDesc(`服务商返回 ${ids.length} 个，选中即填到上面的输入框。`)
+      .addDropdown((dd) => {
+        dd.addOption('', '— 选择一个 —');
+        for (const id of ids.slice(0, 400)) dd.addOption(id, id);
+        dd.setValue(ids.indexOf(s.model) >= 0 ? s.model : '');
+        dd.onChange(async (v) => {
+          if (!v) return;
+          s.model = v;
+          await this.plugin.saveSettings();
+          // 只更新输入框，不整页重渲染，避免滚动位置丢失
+          if (this._modelInputEl) this._modelInputEl.value = v;
+        });
+      });
+    if (animate) setting.settingEl.addClass('mj-picker-in');
+  }
+
   display() {
     const { containerEl } = this;
     containerEl.empty();
@@ -1857,6 +1916,7 @@ class MealJournalSettingTab extends PluginSettingTab {
             await this.plugin.saveSettings();
           });
         t.inputEl.setAttribute('list', 'mj-model-options');
+        this._modelInputEl = t.inputEl;
       })
       .addButton((btn) => {
         btn.setButtonText('获取模型').onClick(async () => {
@@ -1877,8 +1937,13 @@ class MealJournalSettingTab extends PluginSettingTab {
               // 移动端 WebView 对 <datalist> 支持很差（有的点了完全没反应），
               // 所以拉回来的列表改用原生下拉展示，一定点得开。
               this.plugin.modelCache = ids;
-              notify(`拿到 ${ids.length} 个模型，从下面「可选模型」里挑`, 3000);
-              this.display();
+              this.renderModelPicker(this._modelPickerEl, s, true);
+              try {
+                this._modelPickerEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+              } catch (err) {
+                /* 老版本不支持平滑滚动，忽略 */
+              }
+              say(`拿到 ${ids.length} 个模型，下面选一个`, 'var(--color-green)');
             }
           } catch (e) {
             say('获取失败：' + (e && e.message ? e.message : e), 'var(--color-red)');
@@ -1892,22 +1957,9 @@ class MealJournalSettingTab extends PluginSettingTab {
     containerEl.createEl('datalist', { attr: { id: 'mj-model-options' } });
     containerEl.createEl('p', { cls: 'setting-item-description mj-model-status', text: '' });
 
-    if (Array.isArray(this.plugin.modelCache) && this.plugin.modelCache.length) {
-      new Setting(containerEl)
-        .setName('可选模型')
-        .setDesc(`服务商返回 ${this.plugin.modelCache.length} 个，选中会填到上面的输入框。`)
-        .addDropdown((dd) => {
-          dd.addOption('', '— 选择一个 —');
-          for (const id of this.plugin.modelCache.slice(0, 400)) dd.addOption(id, id);
-          dd.setValue(this.plugin.modelCache.indexOf(s.model) >= 0 ? s.model : '');
-          dd.onChange(async (v) => {
-            if (!v) return;
-            s.model = v;
-            await this.plugin.saveSettings();
-            this.display();
-          });
-        });
-    }
+    // 占位容器：拿到模型后就地往里填下拉，不重渲染整页（否则会跳回顶部）
+    this._modelPickerEl = containerEl.createDiv({ cls: 'mj-model-picker' });
+    this.renderModelPicker(this._modelPickerEl, s, false);
 
     new Setting(containerEl)
       .setName('测试连接')
@@ -2072,6 +2124,16 @@ class MealJournalSettingTab extends PluginSettingTab {
     for (const [key, label, ph] of tgDefs) {
   
     new Setting(containerEl)
+      .setName('写入笔记属性')
+      .setDesc('把日期和四项总计写进 frontmatter（笔记顶部的属性面板）。关掉更清爽，但 Dataview 就没法按属性查了。')
+      .addToggle((t) =>
+        t.setValue(!!s.writeFrontmatter).onChange(async (v) => {
+          s.writeFrontmatter = v;
+          await this.plugin.saveSettings();
+        })
+      );
+
+    new Setting(containerEl)
       .setName('界面字号')
       .setDesc('同时放大面板与弹窗里的文字和图标，格子、圆环会跟着一起放大。')
       .addDropdown((dd) =>
@@ -2191,7 +2253,7 @@ class MealJournalPlugin extends Plugin {
 
     this.registerView(VIEW_TYPE, (leaf) => new MealDashboardView(leaf, this));
 
-    this.registerMarkdownCodeBlockProcessor('meal-log', (source, el) => {
+    this.registerMarkdownCodeBlockProcessor('meal-log', (source, el, ctx) => {
       let data = null;
       try {
         data = JSON.parse(source);
@@ -2203,6 +2265,15 @@ class MealJournalPlugin extends Plugin {
         return;
       }
       renderNoteCards(el, data, this);
+
+      // 给这类笔记打个标记：正文里已经有「2026-12-02 饮食记录」这一行了，
+      // 就不用 Obsidian 再按文件名在顶部显示一遍（那行只有一个日期）。
+      try {
+        const host = el.closest('.markdown-preview-view, .markdown-reading-view, .markdown-source-view');
+        if (host) host.classList.add('mj-note-host');
+      } catch (e) {
+        /* ignore */
+      }
     });
 
     const ribbonEl = this.addRibbonIcon('utensils', '记一餐', () => this.openCapture());
@@ -2296,8 +2367,8 @@ class MealJournalPlugin extends Plugin {
     }
   }
 
-  /** 扫描记录文件夹，返回 { 'YYYY-MM-DD': kcal } */
-  collectDailyCalories() {
+  /** 扫描记录文件夹，返回 { 'YYYY-MM-DD': kcal }（没有 frontmatter 时回退读代码块） */
+  async collectDailyCalories() {
     const sample = this.dayPath('2000-01-01');
     const folder = sample.split('/').slice(0, -1).join('/');
     const map = {};
@@ -2321,7 +2392,18 @@ class MealJournalPlugin extends Plugin {
         date = m ? m[1] : '';
       }
       if (!date) continue;
-      map[date] = num(fm.calories);
+      let cal = fm.calories != null ? num(fm.calories) : null;
+      if (cal == null) {
+        // 关掉「笔记属性」之后 frontmatter 里没有数字了，改从 meal-log 块里算
+        try {
+          const body = await this.app.vault.cachedRead(f);
+          const es = parseEntries(body);
+          cal = es.length ? sumTotals(es).calories : 0;
+        } catch (e) {
+          cal = null;
+        }
+      }
+      if (cal != null) map[date] = cal;
     }
     return map;
   }
@@ -2357,14 +2439,18 @@ class MealJournalPlugin extends Plugin {
 
         const totals = sumTotals(entries);
         let next = setNoteBlock(content, { v: 1, date: dateStr, targets: this.settings.targets, entries });
-        next = setFrontmatter(next, {
-          date: dateStr,
-          calories: round(totals.calories),
-          carbs_g: round(totals.carbs),
-          protein_g: round(totals.protein),
-          fat_g: round(totals.fat),
-          meal_count: entries.length,
-        });
+        if (this.settings.writeFrontmatter) {
+          next = setFrontmatter(next, {
+            date: dateStr,
+            calories: round(totals.calories),
+            carbs_g: round(totals.carbs),
+            protein_g: round(totals.protein),
+            fat_g: round(totals.fat),
+            meal_count: entries.length,
+          });
+        } else {
+          next = stripManagedFrontmatter(next);
+        }
         await this.app.vault.modify(f, next);
         done++;
       } catch (e) {

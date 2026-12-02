@@ -1687,9 +1687,9 @@ body.is-mobile .mj-settings .setting-item-control button {
 
 .mj-note .mj-note-ring {
   position: relative;
-  flex: 0 0 calc(96px * var(--mj-scale));
-  width: calc(96px * var(--mj-scale));
-  height: calc(96px * var(--mj-scale));
+  flex: 0 0 calc(104px * var(--mj-scale));
+  width: calc(104px * var(--mj-scale));
+  height: calc(104px * var(--mj-scale));
 }
 
 .mj-note .mj-ring {
@@ -1740,7 +1740,7 @@ body.is-mobile .mj-settings .setting-item-control button {
 
 .mj-note .mj-note-kcal {
   color: var(--text-normal);
-  font-size: calc(23px * var(--mj-scale));
+  font-size: min(calc(23px * var(--mj-scale)), 26px);
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -1748,7 +1748,9 @@ body.is-mobile .mj-settings .setting-item-control button {
 
 .mj-note .mj-note-sub {
   color: var(--text-muted);
-  font-size: calc(11px * var(--mj-scale));
+  /* 字号有上限：否则放大界面时这行会顶到圆环内壁 */
+  font-size: min(calc(10px * var(--mj-scale)), 11px);
+  white-space: nowrap;
 }
 
 .mj-note .mj-note-macros {
@@ -1785,11 +1787,13 @@ body.is-mobile .mj-settings .setting-item-control button {
 
 .mj-note .mj-note-macro-label {
   color: var(--text-muted);
+  white-space: nowrap;
 }
 
 .mj-note .mj-note-macro-val {
   margin-left: auto;
   color: var(--text-muted);
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
 }
 
@@ -2128,4 +2132,36 @@ body.theme-dark .mj-note .mj-note-tip {
 .mj-settings > p.setting-item-description.mj-model-status {
   margin-top: var(--mj-sp-1);
   color: var(--text-faint);
+}
+
+/* 含 meal-log 卡片的笔记：顶部不再重复显示只有日期的那个内联标题 */
+.mj-note-host .inline-title,
+.mj-note-host .markdown-preview-sizer > .inline-title {
+  display: none;
+}
+
+/* 模型下拉：就地出现，带一段淡入上浮 */
+.mj-settings .mj-model-picker:empty {
+  display: none;
+}
+
+.mj-picker-in {
+  animation: mj-pick-in 280ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mj-pick-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-picker-in {
+    animation: none;
+  }
 }

@@ -1,7 +1,7 @@
 {
   "id": "meal-journal",
   "name": "Meal Journal",
-  "version": "0.7.1",
+  "version": "0.7.2",
   "minAppVersion": "1.4.0",
   "description": "拍照记录每餐，AI 估算热量与碳水/蛋白/脂肪，自动写入当日 Markdown。适配 iOS 与桌面，支持微信/QQ 中转收件箱。",
   "author": "睿神",
