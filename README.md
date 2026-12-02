@@ -78,6 +78,7 @@ styles.css
 | MiniMax | `https://api.minimax.chat/v1` | |
 | 阶跃星辰 | `https://api.stepfun.com/v1` | |
 | OpenAI | `https://api.openai.com/v1` | `gpt-4o-mini` |
+| AiMixHub | `https://aihubmix.com/v1` | 聚合平台，模型 ID 以平台文档为准 |
 | Google Gemini | `https://generativelanguage.googleapis.com/v1beta/openai/` | |
 | OpenRouter | `https://openrouter.ai/api/v1` | 聚合，型号最全 |
 
@@ -142,7 +143,16 @@ styles.css
 
 - 四个进度环：热量 / 碳水 / 蛋白 / 脂肪
 - 当天每餐列表
-- 本周热量柱状图，超标的日子柱子变红
+- 本周热量柱状图，今天高亮、其余压淡，超标的日子柱子变红
+
+### 统计日历
+
+面板右上角有个日历按钮（或命令面板搜「打开统计日历」），点开是过去 52 周的热力图，样式参考 GitHub 贡献图：
+
+- 每格一天，颜色深浅按当天热量占目标的比例分级，超标的那天是红色
+- 今天有描边，未来的日期是淡的
+- 顶部三格：记录天数、日均热量、超标天数
+- 手机端网格可以左右滑，默认停在最近一周
 
 ---
 
@@ -176,6 +186,16 @@ tags: [meal-log]
 | 时间 | 餐次 | 内容 | 热量 | 碳水 | 蛋白 | 脂肪 |
 | --- | --- | --- | --- | --- | --- | --- |
 | 10:35 | 早餐 | 美式辣鸡腿排饭团 | 315 | 44 | 11 | 10 |
+
+## 明细
+
+### 10:35 早餐 · 315 kcal
+
+- **美式辣鸡腿排饭团**（1个 · 180g）　315 kcal　C44 P11 F10
+
+> 💡 碳水偏高，下次可以配个蔬菜
+
+*备注：食堂买的，只吃了一半*
 <!-- MJ:MANAGED:END -->
 ```
 
