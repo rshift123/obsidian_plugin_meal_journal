@@ -523,7 +523,7 @@ body.theme-dark .mj-modal {
   display: flex;
   flex-direction: column;
   gap: var(--mj-sp-2);
-  padding: var(--mj-sp-3);
+  padding: var(--mj-sp-4) var(--mj-sp-3);
   border-radius: var(--mj-r-lg);
   background: var(--background-secondary);
 }
@@ -559,7 +559,7 @@ body.theme-dark .mj-modal {
   overflow: hidden;
   color: var(--text-normal);
   font-size: var(--mj-fs-footnote);
-  font-weight: 400;
+  font-weight: 600;
   line-height: 1.2;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -569,7 +569,7 @@ body.theme-dark .mj-modal {
   display: flex;
   align-items: flex-end;
   justify-content: space-between;
-  gap: var(--mj-sp-2);
+  gap: var(--mj-sp-3);
 }
 
 .mj-dash .mj-stat-figs {
@@ -577,15 +577,16 @@ body.theme-dark .mj-modal {
 }
 
 .mj-dash .mj-stat-unit {
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--mj-fs-caption);
+  font-weight: 500;
   line-height: 1.2;
 }
 
 .mj-dash .mj-stat-val {
   color: var(--text-normal);
-  font-size: min(calc(26px * var(--mj-scale)), 30px);
-  font-weight: 600;
+  font-size: min(calc(27px * var(--mj-scale)), 31px);
+  font-weight: 700;
   line-height: 1.15;
   letter-spacing: -0.01em;
   font-variant-numeric: tabular-nums;
@@ -599,9 +600,9 @@ body.theme-dark .mj-modal {
 }
 
 .mj-dash .mj-ring-sm {
-  flex: 0 0 calc(52px * var(--mj-scale));
-  width: calc(52px * var(--mj-scale));
-  height: calc(52px * var(--mj-scale));
+  flex: 0 0 calc(48px * var(--mj-scale));
+  width: calc(48px * var(--mj-scale));
+  height: calc(48px * var(--mj-scale));
 }
 
 .mj-dash .mj-ring {
@@ -615,12 +616,12 @@ body.theme-dark .mj-modal {
 .mj-dash .mj-ring-track {
   fill: none;
   stroke: var(--background-modifier-border);
-  stroke-width: 9;
+  stroke-width: 13;
 }
 
 .mj-dash .mj-ring-prog {
   fill: none;
-  stroke-width: 9;
+  stroke-width: 13;
   stroke-linecap: round;
   transform: rotate(-90deg);
   transform-box: fill-box;
@@ -634,8 +635,8 @@ body.theme-dark .mj-modal {
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(11px * var(--mj-scale));
-  font-weight: 600;
+  font-size: calc(10px * var(--mj-scale));
+  font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -1621,11 +1622,26 @@ body.is-mobile .mj-settings .setting-item-control button {
   background: var(--background-modifier-hover);
 }
 
-.mj-modal .mj-cal-detail-open {
-  margin-top: var(--mj-sp-2);
-  color: var(--text-accent);
-  font-size: var(--mj-fs-caption);
-  text-align: right;
+.mj-modal .mj-cal-detail {
+  position: relative;
+}
+
+.mj-modal .mj-cal-detail-jump {
+  position: absolute;
+  top: var(--mj-sp-3);
+  right: var(--mj-sp-3);
+  display: flex;
+  color: var(--text-faint);
+  transition: color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-cal-detail-jump svg {
+  width: 16px;
+  height: 16px;
+}
+
+.mj-modal .mj-cal-detail.is-clickable:hover .mj-cal-detail-jump {
+  color: var(--interactive-accent);
 }
 
 .mj-modal .mj-cal-detail-head {
@@ -2091,4 +2107,25 @@ body.theme-dark .mj-note .mj-note-tip {
   .mj-note .mj-note-ring-prog {
     transition: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   设置页里直接挂在容器上的说明段落
+   这些 <p> 不在 .setting-item 里面，拿不到卡片的内边距，
+   长句会顶到卡片外面去，单独给它们补左右留白。
+   ------------------------------------------------------------------ */
+
+.mj-settings > p.setting-item-description {
+  padding-left: var(--mj-sp-4);
+  padding-right: var(--mj-sp-4);
+  margin: var(--mj-sp-1) 0 var(--mj-sp-3);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.6;
+  word-break: break-word;
+}
+
+.mj-settings > p.setting-item-description.mj-model-status {
+  margin-top: var(--mj-sp-1);
+  color: var(--text-faint);
 }

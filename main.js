@@ -317,6 +317,7 @@ function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round(
 const ICON_FALLBACK = {
   flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧',
   sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
+  'corner-right-up': '↱',
 };
 function ensureIcon(el, name) {
   const svg = el.querySelector && el.querySelector('svg');
@@ -1173,7 +1174,7 @@ class CaptureModal extends Modal {
       ok.disabled = true;
       cancel.disabled = true;
       ok.setText('识别中…');
-      const notice = notify(files.length ? '正在压缩图片…' : 'AI 正在估算…', 0);
+      const notice = notify(files.length ? '正在压缩图片…' : 'AI 正在估算…', 1500);
       try {
         const images = [];
         for (let i = 0; i < files.length; i++) {
@@ -1285,6 +1286,8 @@ class CalendarModal extends Modal {
     this.cursor = moment();
     this.selectedDs = '';
     this.ROWS = 6;
+    this.currentView = null;
+    this._gen = 0;
   }
 
   onOpen() {
@@ -1340,9 +1343,20 @@ class CalendarModal extends Modal {
    * 月↔月用左右平移；月↔年高度差大，用淡入淡出 + 高度过渡
    */
   render(dir) {
+    this._gen += 1; // 作废还在飞的 showDay
     const body = this.bodyEl;
     const prevH = body.offsetHeight || 0;
-    const oldView = body.querySelector('.mj-view');
+    // 用字段记录当前视图。之前用 querySelector('.mj-view') 会拿到
+    // 还挂在 DOM 里做离场动画的旧视图，连点几次就会堆叠、卡住不刷新。
+    const oldView = this.currentView || null;
+    if (this._clearTimer) {
+      clearTimeout(this._clearTimer);
+      this._clearTimer = null;
+    }
+    // 清掉遗留的离场视图
+    Array.prototype.slice.call(body.querySelectorAll('.mj-view.mj-leaving')).forEach((n) => {
+      if (n !== oldView && n.parentNode) n.parentNode.removeChild(n);
+    });
     const wasMonth = this.lastMode === 'month';
     this.lastMode = this.mode;
 
@@ -1356,8 +1370,9 @@ class CalendarModal extends Modal {
     if (this.mode === 'month') this.buildMonth(view);
     else this.buildYear(view);
 
-    if (!oldView) {
+    if (!oldView || !oldView.parentNode) {
       body.appendChild(view);
+      this.currentView = view;
       return;
     }
 
@@ -1375,9 +1390,11 @@ class CalendarModal extends Modal {
       body.style.height = `${view.offsetHeight}px`;
     });
 
-    setTimeout(() => {
+    this.currentView = view;
+    this._clearTimer = setTimeout(() => {
       if (oldView && oldView.parentNode) oldView.parentNode.removeChild(oldView);
       body.style.height = '';
+      this._clearTimer = null;
     }, 320);
   }
 
@@ -1473,6 +1490,7 @@ class CalendarModal extends Modal {
   async showDay(ds, cell) {
     if (!this.detailEl) return;
     const box = this.detailEl;
+    const gen = ++this._gen; // 本次请求的代号，视图一换就作废
     box.empty();
     this.selectedDs = ds;
     try {
@@ -1481,6 +1499,8 @@ class CalendarModal extends Modal {
       if (cell) cell.classList.add('is-selected');
 
       const entries = await this.plugin.readDayEntries(ds);
+      // 读文件期间切了月份 / 改了视图，直接丢弃，别把旧日期的内容写进新界面
+      if (gen !== this._gen || !box.parentNode) return;
       const t = sumTotals(entries);
       const tg = this.plugin.settings.targets;
 
@@ -1514,7 +1534,10 @@ class CalendarModal extends Modal {
         box.createDiv({ cls: 'mj-cal-detail-hint', text: '这天没有记录' });
       }
 
-      box.createDiv({ cls: 'mj-cal-detail-open', text: '打开当天笔记 ›' });
+      const jump = box.createSpan({ cls: 'mj-cal-detail-jump' });
+      jump.setAttribute('aria-label', '打开当天笔记');
+      setIcon(jump, 'corner-right-up');
+      ensureIcon(jump, 'corner-right-up');
       box.classList.add('is-clickable');
       box.title = '点击打开当天笔记';
     } catch (e) {
@@ -1851,16 +1874,11 @@ class MealJournalSettingTab extends PluginSettingTab {
             if (!ids.length) {
               say('接口返回为空，手动填模型名', 'var(--color-orange)');
             } else {
-              const dl = containerEl.querySelector('#mj-model-options');
-              if (dl) {
-                dl.empty();
-                ids.slice(0, 400).forEach((id) => dl.createEl('option', { attr: { value: id } }));
-              }
-              const vision = ids.filter((id) => /vl|vision|4v|omni|multimodal/i.test(id));
-              say(
-                `拿到 ${ids.length} 个模型${vision.length ? `，其中 ${vision.length} 个看着支持视觉：${vision.slice(0, 3).join('、')}` : ''}。点输入框下拉选。`,
-                'var(--color-green)'
-              );
+              // 移动端 WebView 对 <datalist> 支持很差（有的点了完全没反应），
+              // 所以拉回来的列表改用原生下拉展示，一定点得开。
+              this.plugin.modelCache = ids;
+              notify(`拿到 ${ids.length} 个模型，从下面「可选模型」里挑`, 3000);
+              this.display();
             }
           } catch (e) {
             say('获取失败：' + (e && e.message ? e.message : e), 'var(--color-red)');
@@ -1873,6 +1891,23 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     containerEl.createEl('datalist', { attr: { id: 'mj-model-options' } });
     containerEl.createEl('p', { cls: 'setting-item-description mj-model-status', text: '' });
+
+    if (Array.isArray(this.plugin.modelCache) && this.plugin.modelCache.length) {
+      new Setting(containerEl)
+        .setName('可选模型')
+        .setDesc(`服务商返回 ${this.plugin.modelCache.length} 个，选中会填到上面的输入框。`)
+        .addDropdown((dd) => {
+          dd.addOption('', '— 选择一个 —');
+          for (const id of this.plugin.modelCache.slice(0, 400)) dd.addOption(id, id);
+          dd.setValue(this.plugin.modelCache.indexOf(s.model) >= 0 ? s.model : '');
+          dd.onChange(async (v) => {
+            if (!v) return;
+            s.model = v;
+            await this.plugin.saveSettings();
+            this.display();
+          });
+        });
+    }
 
     new Setting(containerEl)
       .setName('测试连接')
@@ -1895,7 +1930,7 @@ class MealJournalSettingTab extends PluginSettingTab {
             btn.setDisabled(true);
             btn.setButtonText('测试中…');
             setStatus('正在请求…', true);
-            const n = notify('正在测试 AI 连接…', 0);
+            const n = notify('正在测试 AI 连接…', 1500);
             const t0 = Date.now();
             try {
               const r = await callAI(this.plugin.settings, { caption: '一个鸡蛋', mealType: '早餐' });
@@ -2152,6 +2187,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 class MealJournalPlugin extends Plugin {
   async onload() {
     await this.loadSettings();
+    this.modelCache = [];
 
     this.registerView(VIEW_TYPE, (leaf) => new MealDashboardView(leaf, this));
 
@@ -2408,7 +2444,7 @@ class MealJournalPlugin extends Plugin {
     }
     if (this.pulling) return;
     this.pulling = true;
-    const progress = manual ? notify('正在拉取…', 0) : null;
+    const progress = manual ? notify('正在拉取…', 1500) : null;
 
     try {
       const res = await requestUrl({
