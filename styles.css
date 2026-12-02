@@ -2134,10 +2134,16 @@ body.theme-dark .mj-note .mj-note-tip {
   color: var(--text-faint);
 }
 
-/* 含 meal-log 卡片的笔记：顶部不再重复显示只有日期的那个内联标题 */
+/* 含 meal-log 卡片的笔记：顶部不再重复显示只有日期的那个内联标题。
+   用 :has() 让判定跟着内容走 —— 不能给视图容器加类，
+   因为 Obsidian 会用同一个容器打开别的笔记，类会残留到下一篇。
+   这里 !important 是为了压住可能也写了 .inline-title 的社区主题。 */
 .mj-note-host .inline-title,
-.mj-note-host .markdown-preview-sizer > .inline-title {
-  display: none;
+.markdown-preview-view:has(.mj-note) .inline-title,
+.markdown-reading-view:has(.mj-note) .inline-title,
+.markdown-source-view:has(.mj-note) .inline-title,
+.markdown-source-view:has(.mj-note) .cm-sizer > .inline-title {
+  display: none !important;
 }
 
 /* 模型下拉：就地出现，带一段淡入上浮 */

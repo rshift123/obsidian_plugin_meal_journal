@@ -23,6 +23,7 @@ const {
   normalizePath,
   setIcon,
   TFile,
+  MarkdownRenderChild,
 } = require('obsidian');
 
 const VIEW_TYPE = 'meal-journal-dashboard';
@@ -912,6 +913,31 @@ async function writeDay(app, settings, dateStr, entries) {
 /* ==================================================================
  * 笔记内渲染：```meal-log 代码块 → 卡片式 UI
  * ================================================================== */
+
+/**
+ * 含卡片的笔记要隐藏顶部的内联标题（那行只有日期）。
+ * 不能直接把类加在视图容器上 —— Obsidian 会用同一个容器打开别的笔记，类会残留。
+ * 用 MarkdownRenderChild：它的 onunload 在区块卸载时触发，正好用来清理。
+ */
+class NoteHostMarker extends MarkdownRenderChild {
+  onload() {
+    try {
+      const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
+      if (host) host.classList.add('mj-note-host');
+    } catch (e) {
+      /* ignore */
+    }
+  }
+
+  onunload() {
+    try {
+      const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
+      if (host) host.classList.remove('mj-note-host');
+    } catch (e) {
+      /* ignore */
+    }
+  }
+}
 
 /** 详情区换内容时播一次进场动画（重启动画靠强制回流） */
 function playDetailIn(box) {
@@ -2281,14 +2307,10 @@ class MealJournalPlugin extends Plugin {
         return;
       }
       renderNoteCards(el, data, this);
-
-      // 给这类笔记打个标记：正文里已经有「2026-12-02 饮食记录」这一行了，
-      // 就不用 Obsidian 再按文件名在顶部显示一遍（那行只有一个日期）。
       try {
-        const host = el.closest('.markdown-preview-view, .markdown-reading-view, .markdown-source-view');
-        if (host) host.classList.add('mj-note-host');
+        ctx.addChild(new NoteHostMarker(el));
       } catch (e) {
-        /* ignore */
+        /* 老版本没有 addChild，靠 :has() 那条规则兜底 */
       }
     });
 
