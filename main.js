@@ -69,8 +69,10 @@ const DEFAULT_SETTINGS = {
 
   // ---- 写入位置 ----
   fileTemplate: 'MealLog/{{date:YYYY-MM-DD}}.md',
+  imageMode: 'attachment',
   attachmentsFolder: 'MealLog/_images',
   saveImages: true,
+  weekStart: 'sunday',
 
   // ---- 目标值 ----
   targets: { calories: 2000, carbs: 250, protein: 120, fat: 70 },
@@ -109,6 +111,7 @@ const SYSTEM_PROMPT = `你是一位严谨的营养师，用《中国食物成分
 输出结构：
 {
   "is_meal": true,
+  "is_label": false,
   "meal_type": "早餐|午餐|晚餐|加餐",
   "items": [
     {
@@ -126,6 +129,14 @@ const SYSTEM_PROMPT = `你是一位严谨的营养师，用《中国食物成分
   "confidence": "high",
   "note": "一句话点评，20字以内"
 }
+
+如果照片拍的是包装上的「营养成分表」，而不是一餐本身：
+- 不要把它当成一道菜去猜份量。把 is_label 设为 true。
+- 直接读表里的数字，基准照表上标注（通常「每100g」或「每份」）。
+- name 用品名（读不清就写「包装食品」），count 写成基准，如「每100g」或「每份30g」。
+- basis 写明来源，如「标签 每100g」。
+- note 里提醒用户：如果要按实际吃掉的量算，补充克数。
+- 如果用户同时说了吃了多少（如「吃了半袋」「一包 60g」），按那个量换算成实际摄入。
 
 confidence 取值：
 - high：图清晰、食物常见、份量可判断
@@ -250,8 +261,19 @@ function classifyMessage(caption, hasImage, mode) {
   return { log: false, reason: '看不出是一餐（可在设置里放宽过滤）', forced: false };
 }
 
-function barLine(label, val, target, unit) {
-  const p = target > 0 ? Math.round((val / target) * 100) : 0;
+/** 本周 7 天（起始日可配）。周日 → 周六，或周一 → 周日。 */
+function weekDays(weekStart) {
+  const ws = weekStart === 'monday' ? 1 : 0;
+  const offset = (moment().day() - ws + 7) % 7;
+  const out = [];
+  for (let i = 0; i < 7; i++) {
+    const d = moment().subtract(offset - i, 'days');
+    out.push({ date: d.format('YYYY-MM-DD'), label: d.format('dd') });
+  }
+  return out;
+}
+
+function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round((val / target) * 100) : 0;
   const filled = Math.max(0, Math.min(10, Math.round(p / 10)));
   const bar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
   return `**${label}** ${round(val)} / ${round(target)} ${unit}\u3000${bar} ${p}%`;
@@ -356,6 +378,27 @@ async function ensureFolder(app, folder) {
       }
     }
   }
+}
+
+/**
+ * 决定图片存哪儿。
+ * attachment（默认）：交给 Obsidian 自己的「附件默认位置」设置决定，
+ *   这样用户在设置里改成 attachments/ 或者根目录，插件都跟着走，不另起炉灶。
+ * custom：用插件里指定的文件夹。
+ */
+async function resolveImageTarget(app, settings, filename) {
+  const mode = settings.imageMode || 'attachment';
+  if (mode === 'attachment') {
+    try {
+      const p = await app.fileManager.getAvailablePathForAttachment(filename);
+      if (p) return normalizePath(p);
+    } catch (e) {
+      /* 旧版本没有这个 API，退化成仓库根目录 */
+    }
+    return normalizePath(filename);
+  }
+  const folder = String(settings.attachmentsFolder || '').replace(/^\/+|\/+$/g, '');
+  return normalizePath(folder ? `${folder}/${filename}` : filename);
 }
 
 function parseEntries(content) {
@@ -468,7 +511,8 @@ function renderManaged(entries, targets) {
     for (const e of sorted) {
       L.push('');
       const lowConf = e.confidence === 'low' ? ' · ⚠️ 估算存疑' : '';
-      L.push(`### ${e.time || '--:--'} ${e.type || ''} · ${round(e.calories)} kcal${lowConf}`);
+      const fromLabel = e.label ? ' · 标签数据' : '';
+      L.push(`### ${e.time || '--:--'} ${e.type || ''} · ${round(e.calories)} kcal${fromLabel}${lowConf}`);
       const entryImgs = Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : [];
       for (const p of entryImgs) {
         L.push('');
@@ -563,10 +607,22 @@ function normalizeResult(raw, fallbackType) {
   if (!MEAL_TYPES.includes(type)) type = fallbackType || guessMealType(type) || '加餐';
 
   const isMeal = !(j.is_meal === false || j.is_meal === 'false' || j.is_meal === 0 || j.is_meal === '0');
+  const isLabel = j.is_label === true || j.is_label === 'true' || j.is_label === 1;
   const confRaw = String(j.confidence || '').toLowerCase();
   const confidence = ['high', 'medium', 'low'].indexOf(confRaw) >= 0 ? confRaw : 'medium';
 
-  return { isMeal, type, items, calories, carbs, protein, fat, note: oneLine(j.note || ''), confidence };
+  return {
+    isMeal,
+    isLabel,
+    type,
+    items,
+    calories,
+    carbs,
+    protein,
+    fat,
+    note: oneLine(j.note || ''),
+    confidence,
+  };
 }
 
 async function callAI(settings, { images, caption, mealType }) {
@@ -702,18 +758,18 @@ async function logMeal(plugin, payload) {
     return { skipped: true, reason: 'AI 判断这不是一餐' + (result.note ? `：${result.note}` : '') };
   }
 
-  // 存图（多张都存）
+  // 存图（多张都存）。没图就什么都不建 —— 之前会无条件生成空的 _images 文件夹
   const imagePaths = [];
-  if (settings.saveImages) {
-    const folder = normalizePath(settings.attachmentsFolder || 'MealLog/_images');
+  if (settings.saveImages && imgs.length) {
     try {
-      await ensureFolder(app, folder);
       for (let i = 0; i < imgs.length; i++) {
         const img = imgs[i];
         if (!img.dataUrl) continue;
         const suffix = imgs.length > 1 ? `-${i + 1}` : '';
         const stamp = `${dateStr}-${timeStr.replace(':', '')}${suffix}-${Math.random().toString(36).slice(2, 6)}`;
-        const p = normalizePath(`${folder}/${stamp}.jpg`);
+        const p = await resolveImageTarget(app, settings, `${stamp}.jpg`);
+        const dir = p.split('/').slice(0, -1).join('/');
+        if (dir) await ensureFolder(app, dir);
         await app.vault.createBinary(p, dataUrlToArrayBuffer(img.dataUrl));
         imagePaths.push(p);
       }
@@ -735,27 +791,46 @@ async function logMeal(plugin, payload) {
     fat: round(result.fat),
     note: result.note,
     confidence: result.confidence,
+    label: result.isLabel,
     caption: oneLine(payload.caption || ''),
     images: imagePaths,
     image: imagePaths[0] || null,
     source: payload.source || 'local',
   };
 
+  const entries = [...(await readDayEntriesFrom(app, plugin, dateStr)), entry];
+  const path = await writeDay(app, settings, dateStr, entries);
+  return { entry, path, totals: sumTotals(entries), entries };
+}
+
+/* ==================================================================
+ * 按天写入：录入和删除共用这一条路径，保证两种操作产生的文件完全一致
+ * ================================================================== */
+
+async function readDayEntriesFrom(app, plugin, dateStr) {
   const path = plugin.dayPath(dateStr);
+  const f = app.vault.getAbstractFileByPath(path);
+  if (!f || !(f instanceof TFile)) return [];
+  try {
+    return parseEntries(await app.vault.read(f));
+  } catch (e) {
+    return [];
+  }
+}
+
+async function writeDay(app, settings, dateStr, entries) {
+  const path = normalizePath(applyTemplate(settings.fileTemplate, moment(dateStr, 'YYYY-MM-DD')));
   const folder = path.split('/').slice(0, -1).join('/');
   await ensureFolder(app, folder);
 
-  let file = app.vault.getAbstractFileByPath(path);
+  const file = app.vault.getAbstractFileByPath(path);
   let content = '';
-
   if (file && file instanceof TFile) {
     content = await app.vault.read(file);
   } else {
     content = skeleton(dateStr);
   }
 
-  const entries = parseEntries(content);
-  entries.push(entry);
   const totals = sumTotals(entries);
 
   // 注意：如果用户把 fileTemplate 指到了自己的日记文件，绝不能覆盖原有内容，
@@ -778,8 +853,7 @@ async function logMeal(plugin, payload) {
   } else {
     await app.vault.create(path, next);
   }
-
-  return { entry, path, totals, entries };
+  return path;
 }
 
 /* ==================================================================
@@ -1013,6 +1087,53 @@ class CaptureModal extends Modal {
 }
 
 /* ==================================================================
+ * 确认弹窗（删除用）
+ * ================================================================== */
+
+class ConfirmModal extends Modal {
+  constructor(app, opts) {
+    super(app);
+    this.opts = opts || {};
+    this.resolve = null;
+  }
+
+  openAndWait() {
+    return new Promise((resolve) => {
+      this.resolve = resolve;
+      this.open();
+    });
+  }
+
+  onOpen() {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass('mj-modal-shell');
+    contentEl.empty();
+    contentEl.addClass('mj-modal');
+    contentEl.createEl('h2', { text: this.opts.title || '确认' });
+    if (this.opts.body) contentEl.createEl('p', { cls: 'mj-confirm-body', text: this.opts.body });
+    const actions = contentEl.createDiv({ cls: 'mj-actions' });
+    const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
+    cancel.addEventListener('click', () => this.finish(false));
+    const ok = actions.createEl('button', { text: this.opts.cta || '确定', cls: 'mj-btn mj-btn-danger' });
+    ok.addEventListener('click', () => this.finish(true));
+  }
+
+  finish(v) {
+    if (this.resolve) {
+      const r = this.resolve;
+      this.resolve = null;
+      r(v);
+    }
+    this.close();
+  }
+
+  onClose() {
+    this.contentEl.empty();
+    this.finish(false);
+  }
+}
+
+/* ==================================================================
  * 面板视图
  * ================================================================== */
 
@@ -1099,23 +1220,30 @@ class MealDashboardView extends ItemView {
         const right = row.createDiv({ cls: 'mj-meal-cal' });
         right.createDiv({ cls: 'mj-meal-cal-val', text: String(round(e.calories)) });
         right.createDiv({ cls: 'mj-meal-cal-unit', text: 'kcal' });
+        const delBtn = row.createEl('button', { cls: 'mj-meal-del' });
+        setIcon(delBtn, 'trash-2');
+        delBtn.setAttribute('aria-label', `删除 ${e.time || ''} 这条记录`);
+        delBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          await this.plugin.askDelete(today, e);
+        });
       }
     }
 
-    // 近 7 天
+    // 本周热量（起始日可设置：周日 / 周一）
     const week = root.createDiv({ cls: 'mj-week' });
-    week.createDiv({ cls: 'mj-week-title', text: '近 7 天热量' });
+    week.createDiv({ cls: 'mj-week-title', text: '本周热量' });
     const bars = week.createDiv({ cls: 'mj-week-bars' });
     const days = [];
-    for (let i = 6; i >= 0; i--) {
-      const d = moment().subtract(i, 'days');
-      const ds = d.format('YYYY-MM-DD');
-      const ents = i === 0 ? entries : await this.plugin.readDayEntries(ds);
-      days.push({ ds, label: d.format('dd'), cal: sumTotals(ents).calories });
+    const weekList = weekDays(this.plugin.settings.weekStart);
+    for (const w of weekList) {
+      const ents = w.date === today ? entries : await this.plugin.readDayEntries(w.date);
+      days.push({ ds: w.date, label: w.label, cal: sumTotals(ents).calories, isToday: w.date === today });
     }
     const maxCal = Math.max(tg.calories, ...days.map((d) => d.cal)) || 1;
     for (const d of days) {
       const col = bars.createDiv({ cls: 'mj-week-col' });
+      if (d.isToday) col.addClass('is-today');
       const track = col.createDiv({ cls: 'mj-week-track' });
       const fill = track.createDiv({ cls: 'mj-week-fill' });
       fill.style.height = `${Math.round((d.cal / maxCal) * 100)}%`;
@@ -1369,15 +1497,48 @@ class MealJournalSettingTab extends PluginSettingTab {
       );
 
     new Setting(containerEl)
-      .setName('图片文件夹')
-      .setDesc('仅在开启保存照片时生效。')
-      .addText((t) =>
-        t
-          .setPlaceholder('MealLog/_images')
-          .setValue(s.attachmentsFolder)
+      .setName('图片存放位置')
+      .setDesc('默认跟随 Obsidian 自己的「文件与链接 → 附件默认位置」设置，不另建文件夹。')
+      .addDropdown((dd) =>
+        dd
+          .addOptions({
+            attachment: '跟随 Obsidian 附件设置（推荐）',
+            custom: '指定下面这个文件夹',
+          })
+          .setValue(s.imageMode || 'attachment')
           .onChange(async (v) => {
-            s.attachmentsFolder = v.trim() || DEFAULT_SETTINGS.attachmentsFolder;
+            s.imageMode = v;
             await this.plugin.saveSettings();
+            this.display();
+          })
+      );
+
+    if ((s.imageMode || 'attachment') === 'custom') {
+      new Setting(containerEl)
+        .setName('图片文件夹')
+        .setDesc('仅在「指定文件夹」模式下生效，不存在会自动创建。')
+        .addText((t) =>
+          t
+            .setPlaceholder('MealLog/_images')
+            .setValue(s.attachmentsFolder)
+            .onChange(async (v) => {
+              s.attachmentsFolder = v.trim() || 'MealLog/_images';
+              await this.plugin.saveSettings();
+            })
+        );
+    }
+
+    new Setting(containerEl)
+      .setName('一周从哪天开始')
+      .setDesc('只影响面板里柱状图的分组，不影响记录本身。')
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ sunday: '周日', monday: '周一' })
+          .setValue(s.weekStart || 'sunday')
+          .onChange(async (v) => {
+            s.weekStart = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshDashboard();
           })
       );
 
@@ -1512,6 +1673,20 @@ class MealJournalPlugin extends Plugin {
     this.addCommand({ id: 'mj-capture-lunch', name: '记午餐', callback: () => this.openCapture('午餐') });
     this.addCommand({ id: 'mj-capture-dinner', name: '记晚餐', callback: () => this.openCapture('晚餐') });
     this.addCommand({ id: 'mj-dashboard', name: '打开饮食面板', callback: () => this.activateView() });
+    this.addCommand({
+      id: 'mj-undo-last',
+      name: '删除今日最后一餐',
+      callback: async () => {
+        const today = moment().format('YYYY-MM-DD');
+        const entries = await this.readDayEntries(today);
+        if (!entries.length) {
+          new Notice('今天还没有记录');
+          return;
+        }
+        const last = [...entries].sort(byTime).pop();
+        await this.askDelete(today, last);
+      },
+    });
     this.addCommand({ id: 'mj-pull', name: '从云端收件箱拉取', callback: () => this.pullInbox(true) });
 
     this.addSettingTab(new MealJournalSettingTab(this.app, this));
@@ -1562,6 +1737,29 @@ class MealJournalPlugin extends Plugin {
     } catch (e) {
       return [];
     }
+  }
+
+  /** 删掉一餐：确认后从当天的 mj-data 里移除并重写整篇，数字自动回算 */
+  async deleteEntry(dateStr, id) {
+    const before = await this.readDayEntries(dateStr);
+    const after = before.filter((e) => e.id !== id);
+    if (after.length === before.length) return false;
+    await writeDay(this.app, this.settings, dateStr, after);
+    new Notice('已删除这条记录', 3000);
+    this.refreshDashboard();
+    return true;
+  }
+
+  async askDelete(dateStr, entry) {
+    const names = (entry.items || []).map((i) => i.name).filter(Boolean).join('、');
+    const head = `${entry.time || ''} ${entry.type || ''}`.trim();
+    const ok = await new ConfirmModal(this.app, {
+      title: '删除这条记录？',
+      body: `${head} · ${round(entry.calories)} kcal\n${names || '（未识别食物）'}`,
+      cta: '删除',
+    }).openAndWait();
+    if (!ok) return;
+    await this.deleteEntry(dateStr, entry.id);
   }
 
   openCapture(presetType) {
