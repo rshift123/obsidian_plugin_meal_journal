@@ -935,9 +935,8 @@
    1) iOS 上输入框字号小于 16px 时，聚焦会触发页面自动放大，
       文字看起来就像从框里溢出来 —— 这是最容易被误判成「样式炸了」的原因。
    2) 内边距给足，让文字和圆角边框之间有呼吸。
-   3) 用 !important 是没办法：社区主题也会写 input[type='text'] 的 padding，
-      同为 (0,2,1) 时谁在后面谁生效，插件不一定压得住。作用域已经锁在
-      .mj-settings 里，不会外溢到别的面板。 */
+   3) 选择器写到 (0,2,1)，比主题的 input[type=text] 更具体，不需要加重标记。
+      作用域锁在 .mj-settings 里，不会外溢到别的面板。 */
 .mj-settings .setting-item-control input[type='text'],
 .mj-settings .setting-item-control input[type='password'],
 .mj-settings .setting-item-control input[type='number'],
@@ -946,7 +945,7 @@
 .mj-settings .setting-item-control select {
   box-sizing: border-box;
   max-width: 100%;
-  padding: 11px 16px !important;
+  padding: 11px 16px;
   font-family: var(--font-interface);
   font-size: 16px;
   line-height: 1.5;
@@ -1985,7 +1984,6 @@
   gap: var(--mj-sp-2);
   margin-bottom: var(--mj-sp-3);
   overflow-x: auto;
-  scrollbar-width: none;
 }
 
 .mj-note .mj-note-media::-webkit-scrollbar {
@@ -2193,17 +2191,9 @@
   color: var(--text-faint);
 }
 
-/* 含 meal-log 卡片的笔记：顶部不再重复显示只有日期的那个内联标题。
-   用 :has() 让判定跟着内容走 —— 不能给视图容器加类，
-   因为 Obsidian 会用同一个容器打开别的笔记，类会残留到下一篇。
-   这里 !important 是为了压住可能也写了 .inline-title 的社区主题。 */
-.mj-note-host .inline-title,
-.markdown-preview-view:has(.mj-note) .inline-title,
-.markdown-reading-view:has(.mj-note) .inline-title,
-.markdown-source-view:has(.mj-note) .inline-title,
-.markdown-source-view:has(.mj-note) .cm-sizer > .inline-title {
-  display: none !important;
-}
+/* 含 meal-log 卡片的笔记：隐藏顶部只有日期的内联标题。
+   由 JS（NoteHostMarker）直接设 inline style，不依赖 CSS 优先级，
+   也避免使用大范围的父子选择器（会导致样式重算）。 */
 
 /* 模型下拉：就地出现，带一段淡入上浮 */
 .mj-settings .mj-model-picker:empty {

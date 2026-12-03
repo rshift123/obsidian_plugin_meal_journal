@@ -1,12 +1,42 @@
 # Meal Journal
 
+Log meals from photos: an AI model estimates calories, carbs, protein and fat, and writes them into that day's Markdown note.
+
 在 Obsidian 里拍照记一餐，AI 估算热量和营养素，写进当天的笔记。手机和电脑都能用。
 
 <p align="center">
-  <img src="assets/note.png" width="330" alt="笔记里的饮食卡片">
+  <img src="assets/note.png" width="330" alt="Render of a meal log note">
 </p>
 
+## Installation
+
+**From the community directory** (after it is published): Settings → Community plugins → Browse → search for "Meal Journal".
+
+**With BRAT** (available now):
+
+1. Install and enable [BRAT](https://github.com/TfTHacker/obsidian42-brat) from Community plugins.
+2. In the BRAT settings choose **Add Beta plugin** and enter `rshift123/obsidian_plugin_meal_journal`.
+3. Enable **Meal Journal** in Settings → Community plugins.
+
+**Manual install**: copy `main.js`, `manifest.json` and `styles.css` into `<vault>/.obsidian/plugins/meal-journal/`, then enable the plugin.
+
+After installing, open the plugin settings and paste an API key for a vision-capable model. Presets are provided for several OpenAI-compatible providers.
+
+## Usage
+
+- **Log a meal** — click the Meal Journal icon in the left sidebar, or run the capture command from the command palette. Take up to 4 photos, add an optional note, then confirm.
+- **Dashboard** — the right sidebar panel shows four macro rings, today's meals, weekly bars, and water / supplement check-ins.
+- **Statistics** — open the calendar to see a month heatmap, a 52-week view, and a 7/30/90-day trend chart.
+- **Edit or delete** — every meal row has a pencil and a trash button.
+- **Templates** — save a frequent meal from the edit dialog, then reuse it in one tap without calling the model.
+- **Notes** — each day is one note holding a single `meal-log` code block; the card above it is rendered by the plugin.
+
+The plugin only sends data to the model endpoint you configure. No telemetry.
+
 ---
+
+## 中文文档
+
 
 ## 目录
 

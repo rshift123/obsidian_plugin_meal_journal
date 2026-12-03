@@ -1,9 +1,9 @@
 {
   "id": "meal-journal",
   "name": "Meal Journal",
-  "version": "0.11.0",
+  "version": "0.11.1",
   "minAppVersion": "1.4.0",
-  "description": "拍照记录每餐，AI 估算热量与宏量营养素，自动写入当天笔记。",
+  "description": "Log meals from photos. AI estimates calories and macros, then writes them into the day's note.",
   "author": "睿神",
   "authorUrl": "https://github.com/rshift123",
   "isDesktopOnly": false

@@ -1113,7 +1113,16 @@ class NoteHostMarker extends MarkdownRenderChild {
   onload() {
     try {
       const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
-      if (host) host.classList.add('mj-note-host');
+      if (!host) return;
+      host.classList.add('mj-note-host');
+      // 直接写 inline style 隐藏标题：比靠 CSS 选择器可靠，
+      // 也不会被主题里优先级更高的规则压回去。
+      const title = host.querySelector('.inline-title');
+      if (title) {
+        this._title = title;
+        this._prevDisplay = title.style.display;
+        title.style.display = 'none';
+      }
     } catch (e) {
       /* ignore */
     }
@@ -1123,6 +1132,10 @@ class NoteHostMarker extends MarkdownRenderChild {
     try {
       const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
       if (host) host.classList.remove('mj-note-host');
+      if (this._title) {
+        this._title.style.display = this._prevDisplay || '';
+        this._title = null;
+      }
     } catch (e) {
       /* ignore */
     }
