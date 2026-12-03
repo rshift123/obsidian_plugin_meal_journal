@@ -130,10 +130,14 @@ body.theme-dark .mj-modal {
     transform var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-chip:hover {
   color: var(--text-normal);
   background: var(--background-modifier-active-hover, var(--background-modifier-hover));
 }
+}
+
+
 
 .mj-modal .mj-chip:active {
   transform: scale(0.97);
@@ -144,9 +148,13 @@ body.theme-dark .mj-modal {
   color: var(--text-on-accent);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-chip.is-active:hover {
   background: var(--interactive-accent-hover);
 }
+}
+
+
 
 .mj-modal .mj-chip:focus-visible {
   outline: 2px solid var(--background-modifier-border-focus, var(--interactive-accent));
@@ -173,11 +181,15 @@ body.theme-dark .mj-modal {
     transform var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-drop:hover,
 .mj-modal .mj-drop.is-drag {
   border-color: var(--interactive-accent);
   background: var(--background-secondary-alt, var(--background-secondary));
 }
+}
+
+
 
 .mj-modal .mj-drop:active {
   transform: scale(0.995);
@@ -289,9 +301,13 @@ body.theme-dark .mj-modal {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-thumb-del:hover {
   background: rgba(0, 0, 0, 0.75);
 }
+}
+
+
 
 /* 备注 */
 .mj-modal .mj-caption {
@@ -347,9 +363,13 @@ body.theme-dark .mj-modal {
     transform var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-btn:hover {
   background: var(--background-modifier-hover);
 }
+}
+
+
 
 .mj-modal .mj-btn:active {
   transform: scale(0.98);
@@ -361,10 +381,14 @@ body.theme-dark .mj-modal {
   color: var(--text-on-accent);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-btn-primary:hover {
   background: var(--interactive-accent-hover);
   border-color: transparent;
 }
+}
+
+
 
 .mj-modal .mj-btn:focus-visible {
   outline: 2px solid var(--background-modifier-border-focus, var(--interactive-accent));
@@ -384,10 +408,14 @@ body.theme-dark .mj-modal {
   color: var(--text-on-accent);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-btn-danger:hover {
   background: var(--color-red);
   opacity: 0.88;
 }
+}
+
+
 
 /* 确认弹窗里的说明文字，保留换行 */
 .mj-modal .mj-confirm-body {
@@ -467,10 +495,14 @@ body.theme-dark .mj-modal {
   height: 16px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-dash .mj-stat-btn:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }
+}
+
+
 
 .mj-dash .mj-add-btn {
   display: inline-flex;
@@ -498,9 +530,13 @@ body.theme-dark .mj-modal {
   height: 16px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-dash .mj-add-btn:hover {
   background: var(--interactive-accent-hover);
 }
+}
+
+
 
 .mj-dash .mj-add-btn:active {
   transform: scale(0.97);
@@ -768,10 +804,14 @@ body.theme-dark .mj-modal {
   height: 15px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-dash .mj-meal-del:hover {
   background: var(--background-modifier-hover);
   color: var(--color-red);
 }
+}
+
+
 
 .mj-dash .mj-meal-del:focus-visible {
   outline: 2px solid var(--background-modifier-border-focus, var(--interactive-accent));
@@ -1326,10 +1366,14 @@ body.is-mobile .mj-settings .setting-item-control button {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-nav-btn:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }
+}
+
+
 
 .mj-modal .mj-nav-label {
   min-width: 52px;
@@ -1633,9 +1677,13 @@ body.is-mobile .mj-settings .setting-item-control button {
   transition: background-color var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-cal-detail.is-clickable:hover {
   background: var(--background-modifier-hover);
 }
+}
+
+
 
 .mj-modal .mj-cal-detail {
   position: relative;
@@ -1655,9 +1703,13 @@ body.is-mobile .mj-settings .setting-item-control button {
   height: 16px;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-cal-detail.is-clickable:hover .mj-cal-detail-jump {
   color: var(--interactive-accent);
 }
+}
+
+
 
 .mj-modal .mj-cal-detail-head {
   flex-direction: column;
@@ -2363,6 +2415,7 @@ body.theme-dark .mj-note .mj-note-tip {
   align-items: center;
 }
 
+@media (hover: hover) and (pointer: fine) {
 /* ------------------------------------------------------------------
    面板：编辑按钮
    ------------------------------------------------------------------ */
@@ -2370,6 +2423,9 @@ body.theme-dark .mj-note .mj-note-tip {
 .mj-dash .mj-meal-edit:hover {
   color: var(--interactive-accent);
 }
+}
+
+
 
 /* ------------------------------------------------------------------
    编辑弹窗：图片格子
@@ -2461,10 +2517,14 @@ body.theme-dark .mj-note .mj-note-tip {
     color var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-edit-add:hover {
   border-color: var(--interactive-accent);
   color: var(--interactive-accent);
 }
+}
+
+
 
 /* 统计：指标选择按钮 + 弹出列表 */
 .mj-modal .mj-metric-btn {
@@ -2485,10 +2545,14 @@ body.theme-dark .mj-note .mj-note-tip {
     border-color var(--mj-dur-out) var(--mj-ease-out);
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-metric-btn:hover {
   background: var(--background-modifier-hover);
   border-color: var(--background-modifier-border-hover, var(--background-modifier-border));
 }
+}
+
+
 
 .mj-modal .mj-metric-ico {
   display: flex;
@@ -2552,9 +2616,13 @@ body.theme-dark .mj-note .mj-note-tip {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-metric-item:hover {
   background: var(--background-modifier-hover);
 }
+}
+
+
 
 .mj-modal .mj-metric-item.is-active {
   background: var(--background-modifier-hover);
@@ -2785,9 +2853,13 @@ body.theme-dark .mj-note .mj-note-tip {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-dash .mj-habit-btn:hover {
   background: var(--background-modifier-border);
 }
+}
+
+
 
 .mj-dash .mj-habit-btn.is-ghost {
   color: var(--text-muted);
@@ -2932,10 +3004,14 @@ body.theme-dark .mj-note .mj-note-tip {
   cursor: pointer;
 }
 
+@media (hover: hover) and (pointer: fine) {
 .mj-modal .mj-tpl-btn:hover {
   background: var(--background-modifier-hover);
   color: var(--text-normal);
 }
+}
+
+
 
 .mj-modal .mj-tpl-ico {
   display: flex;
@@ -2967,4 +3043,296 @@ body.theme-dark .mj-note .mj-note-tip {
   border-radius: var(--mj-r-md);
   font-family: inherit;
   font-size: 16px;
+}
+
+/* ==================================================================
+   移动端平台层修正（参考 mobile-native）
+   ================================================================== */
+
+/* 1) 点按时的灰色高亮是"这是个网页"最明显的信号，全部抹掉 */
+.mj-modal,
+.mj-dash,
+.mj-settings,
+.mj-note,
+.mj-modal *,
+.mj-dash *,
+.mj-note * {
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* 2) 触屏上长按不要选中控件文字（正文内容不设，用户还要复制） */
+.mj-modal button,
+.mj-dash button,
+.mj-note button,
+.mj-modal .mj-seg-btn,
+.mj-dash .mj-supp,
+.mj-modal .mj-metric-item,
+.mj-modal .mj-cal-cell,
+.mj-dash .mj-stat {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* 3) 去掉双击缩放带来的 300ms 点击延迟 */
+.mj-modal button,
+.mj-dash button,
+.mj-note button,
+.mj-modal .mj-cal-cell,
+.mj-modal .mj-metric-item,
+.mj-dash .mj-stat {
+  touch-action: manipulation;
+}
+
+/* 4) 滚动到边界不要连带页面一起动 */
+.mj-modal .mj-cal-body,
+.mj-capture .mj-modal,
+.mj-dash .mj-meals,
+.mj-note .mj-note-media {
+  overscroll-behavior: contain;
+}
+
+/* 5) 按下即反馈，不等手指抬起 */
+.mj-modal button:active,
+.mj-dash button:active {
+  transform: scale(0.97);
+  transition-duration: 100ms;
+}
+
+/* 6) 底部安全区（刘海屏 / 手势条） */
+.mj-modal .mj-actions {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+.mj-capture .mj-modal {
+  padding-bottom: calc(var(--mj-sp-5) + env(safe-area-inset-bottom, 0px));
+}
+
+/* ==================================================================
+   设置页：折叠抽屉 / 目标网格 / 模板列表
+   ================================================================== */
+
+.mj-settings .mj-details {
+  margin: var(--mj-sp-2) 0;
+  border-radius: var(--mj-r-md);
+}
+
+.mj-settings .mj-details-summary {
+  padding: var(--mj-sp-2) var(--mj-sp-3);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+
+.mj-settings .mj-details-summary::-webkit-details-marker {
+  display: none;
+}
+
+.mj-settings .mj-details-summary::before {
+  content: '▸';
+  display: inline-block;
+  margin-right: 6px;
+  transition: transform var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-settings .mj-details[open] .mj-details-summary::before {
+  transform: rotate(90deg);
+}
+
+.mj-settings .mj-details-body {
+  padding-left: var(--mj-sp-3);
+}
+
+.mj-settings .mj-target-grid {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--mj-sp-2);
+  margin: var(--mj-sp-2) 0 var(--mj-sp-4);
+}
+
+/* 两行布局：标签在上，数字和单位在下。
+   这样无论容器多窄，数字都不会被标签和单位挤成一位数。 */
+.mj-settings .mj-target-cell {
+  display: grid;
+  grid-template-areas:
+    'label label'
+    'input unit';
+  grid-template-columns: 1fr auto;
+  gap: 2px var(--mj-sp-1);
+  padding: var(--mj-sp-2);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-settings .mj-target-label {
+  grid-area: label;
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.2;
+}
+
+.mj-settings .mj-target-input {
+  grid-area: input;
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-settings .mj-target-unit {
+  grid-area: unit;
+  align-self: end;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.3;
+}
+
+.mj-settings .mj-tpl-list {
+  margin: 0 0 var(--mj-sp-4);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+  overflow: hidden;
+}
+
+.mj-settings .mj-tpl-item {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-2);
+  padding: var(--mj-sp-2) var(--mj-sp-3);
+}
+
+.mj-settings .mj-tpl-name {
+  flex: 1 1 auto;
+  overflow: hidden;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-settings .mj-tpl-meta {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-settings .mj-tpl-del {
+  flex: 0 0 auto;
+  min-height: 28px;
+  padding: 0 10px;
+  border: none;
+  border-radius: var(--mj-r-sm);
+  background: transparent;
+  color: var(--color-red);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-settings .mj-version {
+  margin: var(--mj-sp-6) 0 var(--mj-sp-3);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  text-align: center;
+}
+
+/* ==================================================================
+   编辑弹窗：数值微调
+   ================================================================== */
+
+.mj-modal .mj-num-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: var(--mj-sp-1);
+  margin-bottom: var(--mj-sp-3);
+}
+
+.mj-modal .mj-num-cell {
+  padding: var(--mj-sp-2);
+  border-radius: var(--mj-r-sm);
+  background: var(--background-secondary);
+  text-align: center;
+}
+
+.mj-modal .mj-num-label {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.2;
+}
+
+.mj-modal .mj-num-input {
+  width: 100%;
+  min-width: 0;
+  padding: 2px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: 16px;
+  font-weight: 600;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-num-unit {
+  color: var(--text-faint);
+  font-size: calc(10px * var(--mj-scale));
+  line-height: 1.2;
+}
+
+/* ==================================================================
+   趋势：点选数值
+   ================================================================== */
+
+.mj-modal .mj-trend-pick {
+  margin-bottom: var(--mj-sp-1);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-trend-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mj-modal .mj-trend-hit:hover {
+    fill: var(--interactive-accent);
+    fill-opacity: 0.18;
+  }
+}
+
+/* 只有够宽的时候才排四列：320px 容器里四列会把「2000」切成「20」 */
+@media (min-width: 600px) {
+  .mj-settings .mj-target-grid {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+
+/* 数字输入框不要原生上下箭头：又丑又占宽度 */
+.mj-settings .mj-target-input::-webkit-outer-spin-button,
+.mj-settings .mj-target-input::-webkit-inner-spin-button,
+.mj-modal .mj-num-input::-webkit-outer-spin-button,
+.mj-modal .mj-num-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mj-settings .mj-target-input,
+.mj-modal .mj-num-input {
+  -moz-appearance: textfield;
+  appearance: textfield;
 }
