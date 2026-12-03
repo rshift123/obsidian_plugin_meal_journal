@@ -130,7 +130,6 @@ const DEFAULT_SETTINGS = {
   relayUrl: '',
   relayToken: '',
   pollMinutes: 5,
-  filterMode: 'strict',
   panelOpenedOnce: false,
   seenIds: [],
 };
@@ -299,9 +298,8 @@ const FOODISH_WORDS =
 /**
  * @returns {{log:boolean, reason:string, forced:boolean}}
  */
-function classifyMessage(caption, hasImage, mode) {
+function classifyMessage(caption, hasImage) {
   const t = String(caption || '').trim();
-  const m = mode || 'strict';
 
   if (!t && !hasImage) return { log: false, reason: '空消息', forced: false };
 
@@ -320,9 +318,6 @@ function classifyMessage(caption, hasImage, mode) {
   if (/记录|记一下|记一餐|记一顿|打卡|#记|#meal/i.test(t)) {
     return { log: true, reason: '你要求记录', forced: true };
   }
-  // 4) 全部记录模式
-  if (m === 'all') return { log: true, reason: '全部记录模式', forced: false };
-
   // 5) 有图就是要记
   if (hasImage) return { log: true, reason: '带图片', forced: false };
 
@@ -339,10 +334,8 @@ function classifyMessage(caption, hasImage, mode) {
     return { log: true, reason: '像食物描述', forced: false };
   }
 
-  // 7) 宽松模式：拿不准也交给 AI
-  if (m === 'loose') return { log: true, reason: '宽松模式，交给 AI 判断', forced: false };
-
-  return { log: false, reason: '看不出是一餐（可在设置里放宽过滤）', forced: false };
+  // 7) 拿不准也交给 AI：AI 自己会返回 is_meal=false，不必在本地拦
+  return { log: true, reason: '交给 AI 判断', forced: false };
 }
 
 /** 本周 7 天（起始日可配）。周日 → 周六，或周一 → 周日。 */
@@ -885,7 +878,7 @@ async function logMeal(plugin, payload) {
 
   // ---- 第一道关：本地规则 ----
   const imgs = (Array.isArray(payload.images) ? payload.images : []).filter((x) => x && x.base64);
-  const cl = classifyMessage(payload.caption, imgs.length > 0, settings.filterMode);
+  const cl = classifyMessage(payload.caption, imgs.length > 0);
   if (!cl.log) {
     return { skipped: true, reason: cl.reason };
   }
@@ -1147,6 +1140,35 @@ function playDetailIn(box) {
   }
 }
 
+/** 点开大图：全屏遮罩 + 居中图片，点空白处或按 Esc 关闭 */
+function openImagePreview(app, path) {
+  let src = '';
+  try {
+    src = app.vault.adapter.getResourcePath(path);
+  } catch (e) {
+    return;
+  }
+  if (!src) return;
+
+  const ov = document.createElement('div');
+  ov.className = 'mj-modal mj-lightbox';
+  const img = document.createElement('img');
+  img.src = src;
+  img.alt = '';
+  ov.appendChild(img);
+  document.body.appendChild(ov);
+
+  const close = () => {
+    ov.remove();
+    document.removeEventListener('keydown', onKey);
+  };
+  const onKey = (e) => {
+    if (e.key === 'Escape') close();
+  };
+  ov.addEventListener('click', close);
+  document.addEventListener('keydown', onKey);
+}
+
 function renderNoteCards(el, data, plugin) {
   const entries = Array.isArray(data && data.entries) ? data.entries : [];
   const tg = (data && data.targets) || (plugin && plugin.settings && plugin.settings.targets) || DEFAULT_SETTINGS.targets;
@@ -1272,6 +1294,9 @@ function renderNoteCards(el, data, plugin) {
           const img = thumb.createEl('img');
           img.src = app.vault.adapter.getResourcePath(p);
           img.alt = '';
+          thumb.setAttribute('role', 'button');
+          thumb.setAttribute('aria-label', '查看大图');
+          thumb.addEventListener('click', () => openImagePreview(app, p));
         } catch (err) {
           /* 图片被删了就不显示，不影响其它内容 */
         }
@@ -1519,6 +1544,11 @@ class CaptureModal extends Modal {
     this.captionEl = cap;
 
     capDone.addEventListener('click', () => cap.blur());
+    // 键盘只会盖住屏幕下半部分。把输入框直接排到标题下面，
+    // 不再去猜键盘多高 —— 它天生就在上半屏，怎么弹都盖不到。
+    const firstBlock = contentEl.children[1];
+    if (firstBlock) contentEl.insertBefore(capWrap, firstBlock);
+
     // 滚动由 attachSheetDrag 的统一委托处理，这里只负责「完成」按钮的显隐
     cap.addEventListener('focus', () => capWrap.addClass('is-focused'));
     cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
@@ -1779,12 +1809,20 @@ function attachSheetDrag(modal, modalEl, contentEl, applyViewport) {
     if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
     setTimeout(() => {
       if (typeof applyViewport === 'function') applyViewport();
+      // 输入框都排在内容前部，多数情况下不用滚。矮屏上如果仍超出
+      // 「容器高度 60%」这条安全线（键盘大约就从这里开始），就把它滚进来。
+      // 只看元素自己的几何位置，不依赖键盘高度，也不依赖视觉视口是否准确。
       try {
-        t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        const box = contentEl.getBoundingClientRect();
+        const r = t.getBoundingClientRect();
+        const safeBottom = box.top + box.height * 0.45;
+        if (r.bottom > safeBottom) {
+          contentEl.scrollTop += Math.ceil(r.bottom - safeBottom + 12);
+        }
       } catch (err) {
         /* ignore */
       }
-    }, 360);
+    }, 140);
   });
 }
 
@@ -1899,11 +1937,31 @@ class EditEntryModal extends Modal {
     contentEl.createEl('h2', { text: '编辑这一餐' });
 
     const head = contentEl.createDiv({ cls: 'mj-edit-head' });
-    head.createSpan({ cls: 'mj-edit-time', text: `${this.entry.time || '--:--'} ${this.entry.type || ''}` });
+    this.type = this.entry.type || guessMealTypeByHour(moment().hour() + moment().minute() / 60);
+    const headTime = head.createSpan({ cls: 'mj-edit-time', text: `${this.entry.time || '--:--'} ${this.type}` });
     head.createSpan({ cls: 'mj-edit-kcal', text: `${round(this.entry.calories)} kcal` });
 
     const names = (this.entry.items || []).map((i) => i.name).filter(Boolean).join('、');
-    if (names) contentEl.createEl('p', { cls: 'mj-edit-items', text: names });
+
+    // 餐次可改：AI 按时间猜错了，或者这顿其实算加餐
+    const typeRow = contentEl.createDiv({ cls: 'mj-types' });
+    typeRow.setAttribute('role', 'group');
+    typeRow.setAttribute('aria-label', '选择餐次');
+    for (const t of MEAL_TYPES) {
+      const btn = typeRow.createEl('button', { text: t, cls: 'mj-chip' });
+      btn.setAttribute('aria-pressed', t === this.type ? 'true' : 'false');
+      if (t === this.type) btn.addClass('is-active');
+      btn.addEventListener('click', () => {
+        this.type = t;
+        typeRow.findAll('button').forEach((b) => {
+          b.removeClass('is-active');
+          b.setAttribute('aria-pressed', 'false');
+        });
+        btn.addClass('is-active');
+        btn.setAttribute('aria-pressed', 'true');
+        headTime.textContent = `${this.entry.time || '--:--'} ${this.type}`;
+      });
+    }
 
     // 数值微调：AI 估偏了直接在这里改，不用去翻 JSON
     const numGrid = contentEl.createDiv({ cls: 'mj-num-grid' });
@@ -1926,6 +1984,9 @@ class EditEntryModal extends Modal {
       cell.createDiv({ cls: 'mj-num-unit', text: unit });
     }
 
+    // 食物名只是展示信息，放到输入区之后，别占走键盘上方的位置
+    if (names) contentEl.createEl('p', { cls: 'mj-edit-items', text: names });
+
     this.mediaEl = contentEl.createDiv({ cls: 'mj-edit-media' });
     this.renderMedia();
 
@@ -1938,6 +1999,10 @@ class EditEntryModal extends Modal {
     this.capEl.placeholder = '比如「米饭 150g」「三个鸡翅」';
     this.capEl.rows = 3;
     done.addEventListener('click', () => this.capEl.blur());
+    // 顺序为「餐次 → 备注 → 数值」：备注最常用，放在最上面保证一定可见；
+    // 数值格靠下一点，聚焦时会由 focusin 的安全线把它滚进来
+    contentEl.insertBefore(capWrap, numGrid);
+
     this.capEl.addEventListener('focus', () => capWrap.addClass('is-focused'));
     this.capEl.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
@@ -2094,7 +2159,7 @@ class EditEntryModal extends Modal {
 
       const nums = this.readNumbers();
       const patch = Object.assign(
-        { images, image: images[0] || null, caption },
+        { images, image: images[0] || null, caption, type: this.type },
         this.aiPatch || {},
         nums
       );
@@ -3504,18 +3569,6 @@ class MealJournalSettingTab extends PluginSettingTab {
           })
         );
 
-      new Setting(box)
-        .setName('消息过滤强度')
-        .setDesc('严格：看不出是一餐就不写。')
-        .addDropdown((dd) =>
-          dd
-            .addOptions({ strict: '严格', loose: '宽松' })
-            .setValue(s.filterMode || 'strict')
-            .onChange(async (v) => {
-              s.filterMode = v;
-              await this.plugin.saveSettings();
-            })
-        );
     });
 
     containerEl.createEl('p', {

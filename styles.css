@@ -3262,7 +3262,9 @@ body.is-mobile .modal-container.mj-vv-host {
   max-height: none;
   padding: 0;
   display: flex;
-  align-items: flex-end;
+  /* 顶部对齐：内容从屏幕上方开始排，输入区就不会被键盘吃掉。
+     贴底的话内容从底部往上长，输入框必然落在下半屏。 */
+  align-items: flex-start;
   justify-content: center;
   overflow: hidden;
 }
@@ -3270,7 +3272,10 @@ body.is-mobile .modal-container.mj-vv-host {
 body.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture {
   width: 100%;
   max-width: 100%;
-  max-height: 100%;
+  /* 从顶部留 20px 开始，高度占满剩余空间：输入区固定在屏幕上半部 */
+  height: calc(100% - 20px);
+  margin-top: 20px;
+  max-height: calc(100% - 20px);
   margin: 0;
   border-radius: 20px 20px 0 0;
   background: var(--background-primary);
@@ -3361,4 +3366,89 @@ body.is-mobile .mj-sheet-grip-bar {
 /* sheet 内只允许纵向滚动，横向一律裁掉 */
 body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
   overflow-x: hidden;
+}
+
+/* ==================================================================
+   图片大图预览
+   ==================================================================
+   直接挂在 body 上（不在 Obsidian 的 modal 容器里），所以自己管层级。
+   遮罩用 --background-modifier-cover，跟随主题，不写死黑色。
+*/
+
+.mj-modal.mj-lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 9999;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--mj-sp-4);
+  border: none;
+  border-radius: 0;
+  background: var(--background-modifier-cover, rgba(0, 0, 0, 0.7));
+  box-shadow: none;
+  overflow: hidden;
+  animation: mj-lightbox-in 160ms ease-out;
+}
+
+.mj-modal.mj-lightbox img {
+  max-width: 100%;
+  max-height: 100%;
+  border-radius: var(--mj-r-md);
+  object-fit: contain;
+  cursor: zoom-out;
+}
+
+@keyframes mj-lightbox-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+/* 笔记里的缩略图提示可点 */
+.mj-note .mj-note-thumb {
+  cursor: zoom-in;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-modal.mj-lightbox {
+    animation: none;
+  }
+}
+
+
+/* ==================================================================
+   录入 / 编辑弹窗：让输入框尽量靠上
+   ==================================================================
+   键盘只盖住屏幕下半部分，输入框位置越靠上越安全。这里把标题到
+   输入框之间的空白压掉一些，给矮屏留余地。
+*/
+body.is-mobile .mj-modal-container .mj-capture .mj-modal > h2:first-child,
+body.is-mobile .modal-container .mj-capture .mj-modal > h2:first-child {
+  margin-bottom: var(--mj-sp-3);
+}
+
+body.is-mobile .modal-container .mj-capture .mj-caption-wrap:first-of-type {
+  margin-top: 0;
+}
+
+/* 录入/编辑弹窗里把输入区之间的间距压紧，减少聚焦时需要的滚动量 */
+body.is-mobile .modal-container .mj-capture .mj-caption-wrap {
+  margin-top: var(--mj-sp-2);
+}
+
+body.is-mobile .modal-container .mj-capture .mj-caption {
+  margin-top: var(--mj-sp-2);
+}
+
+body.is-mobile .modal-container .mj-capture .mj-num-grid {
+  margin-bottom: 0;
+}
+
+/* 内容区底部留出键盘的高度，让底部按钮能被滚进可视区 */
+body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
+  padding-bottom: calc(40vh + var(--mj-sp-5));
 }
