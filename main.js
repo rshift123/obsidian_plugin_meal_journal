@@ -24,6 +24,7 @@ const {
   setIcon,
   TFile,
   MarkdownRenderChild,
+  Menu,
 } = require('obsidian');
 
 const METRIC_KEYS = [
@@ -33,11 +34,33 @@ const METRIC_KEYS = [
   { k: 'fat', label: '脂肪', unit: 'g', icon: 'droplet' },
 ];
 
+/** 按设置组装可统计的指标（进阶营养、饮水按需追加） */
+function buildMetrics(settings) {
+  const list = METRIC_KEYS.slice();
+  if (settings.advancedNutrients) {
+    list.push({ k: 'fiber', label: '纤维', unit: 'g', icon: 'leaf' });
+    list.push({ k: 'sugar', label: '糖', unit: 'g', icon: 'candy' });
+    list.push({ k: 'sodium', label: '钠', unit: 'mg', icon: 'salt' });
+  }
+  if (settings.trackHabits) {
+    list.push({ k: 'water', label: '饮水', unit: 'ml', icon: 'droplets' });
+  }
+  return list;
+}
+
 const VIEW_TYPE = 'meal-journal-dashboard';
 const MJ_START = '<!-- MJ:MANAGED:START -->';
 const MJ_END = '<!-- MJ:MANAGED:END -->';
 
 const MEAL_TYPES = ['早餐', '午餐', '晚餐', '加餐'];
+
+const ADVANCED_PROMPT = `
+
+进阶营养（本次要输出）：
+在 items 的每一项里，除了上面那些字段，再加这五个：
+"fiber_g"（膳食纤维，克）、"sugar_g"（糖，克）、"sodium_mg"（钠，毫克）、
+"satfat_g"（饱和脂肪，克）、"transfat_g"（反式脂肪，克）。
+数值按《中国食物成分表》口径尽量估准；包装食品以标签为准。没有数据就给 0，不要瞎猜。`;
 
 const PROVIDER_PRESETS = {
   deepseek: { label: 'DeepSeek（V4.1 带视觉）', base: 'https://api.deepseek.com/v1', model: 'deepseek-flash' },
@@ -87,6 +110,22 @@ const DEFAULT_SETTINGS = {
 
   // ---- 目标值 ----
   targets: { calories: 2000, carbs: 250, protein: 120, fat: 70 },
+
+  // ---- 进阶营养层 ----
+  advancedNutrients: false,
+  advTargets: { fiber: 25, sugar: 50, sodium: 2000, satfat: 20, transfat: 2 },
+
+  // ---- 补剂与水分 ----
+  trackHabits: true,
+  waterTarget: 2000,
+  caffeineTarget: 400,
+  supplementList: '肌酸,鱼油,维生素D',
+
+  // ---- 个人食物字典 ----
+  foodDictPath: '',
+
+  // ---- 常用模板 ----
+  templates: [],
 
   // ---- 云端收件箱（微信/QQ 中转）----
   relayUrl: '',
@@ -330,6 +369,7 @@ function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round(
 const ICON_FALLBACK = {
   flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧',
   sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
+  droplets: '💧', check: '✓', leaf: '🌿', candy: '🍬', salt: '🧂',
   'corner-right-up': '↱',
 };
 function ensureIcon(el, name) {
@@ -579,13 +619,17 @@ tags: [meal-log]
  * 渲染 Markdown
  * ================================================================== */
 
+const ADV_KEYS = ['fiber', 'sugar', 'sodium', 'satfat', 'transfat'];
+
 function sumTotals(entries) {
   const t = { calories: 0, carbs: 0, protein: 0, fat: 0 };
+  for (const k of ADV_KEYS) t[k] = 0;
   for (const e of entries) {
     t.calories += num(e.calories);
     t.carbs += num(e.carbs);
     t.protein += num(e.protein);
     t.fat += num(e.fat);
+    for (const k of ADV_KEYS) t[k] += num(e[k]);
   }
   return t;
 }
@@ -634,6 +678,11 @@ function normalizeResult(raw, fallbackType) {
       carbs: num(it.carbs_g != null ? it.carbs_g : it.carbs),
       protein: num(it.protein_g != null ? it.protein_g : it.protein),
       fat: num(it.fat_g != null ? it.fat_g : it.fat),
+      fiber: num(it.fiber_g != null ? it.fiber_g : it.fiber),
+      sugar: num(it.sugar_g != null ? it.sugar_g : it.sugar),
+      sodium: num(it.sodium_mg != null ? it.sodium_mg : it.sodium),
+      satfat: num(it.satfat_g != null ? it.satfat_g : it.satfat),
+      transfat: num(it.transfat_g != null ? it.transfat_g : it.transfat),
     };
   });
 
@@ -650,6 +699,16 @@ function normalizeResult(raw, fallbackType) {
   let fat = items.length
     ? items.reduce((a, i) => a + i.fat, 0)
     : num(total.fat_g != null ? total.fat_g : total.fat);
+
+  const advSum = (key, altKey) =>
+    items.length
+      ? items.reduce((a, i) => a + num(i[key]), 0)
+      : num(total[altKey || key + '_g'] != null ? total[altKey || key + '_g'] : total[key]);
+  const fiber = advSum('fiber', 'fiber_g');
+  const sugar = advSum('sugar', 'sugar_g');
+  const sodium = advSum('sodium', 'sodium_mg');
+  const satfat = advSum('satfat', 'satfat_g');
+  const transfat = advSum('transfat', 'transfat_g');
 
   let type = String(j.meal_type || '').trim();
   if (!MEAL_TYPES.includes(type)) type = fallbackType || guessMealType(type) || '加餐';
@@ -668,12 +727,43 @@ function normalizeResult(raw, fallbackType) {
     carbs,
     protein,
     fat,
+    fiber,
+    sugar,
+    sodium,
+    satfat,
+    transfat,
     note: oneLine(j.note || ''),
     confidence,
   };
 }
 
-async function callAI(settings, { images, caption, mealType }) {
+/** 拼装系统提示：基础提示 + 进阶营养 + 用户补充要求 + 个人食物库 */
+function buildSystemPrompt(settings, dictionary) {
+  let p = SYSTEM_PROMPT;
+  if (settings.advancedNutrients) p += ADVANCED_PROMPT;
+  if (settings.extraPrompt) p += `\n\n补充要求：\n${settings.extraPrompt}`;
+  if (dictionary) {
+    p += `\n\n【个人食物库】\n下面是我常吃食物的精确营养数据（我自己整理，优先级高于通用估值）：\n${dictionary}`;
+  }
+  return p;
+}
+
+/** 读取用户指定的食物字典笔记，截断防止把上下文撑爆 */
+async function loadFoodDict(app, settings) {
+  const path = String((settings && settings.foodDictPath) || '').trim();
+  if (!path) return '';
+  try {
+    const f = app.vault.getAbstractFileByPath(normalizePath(path));
+    if (!f || !(f instanceof TFile)) return '';
+    const text = await app.vault.read(f);
+    const clean = String(text).replace(/^---[\s\S]*?---\s*/, '').trim();
+    return clean.slice(0, 4000);
+  } catch (e) {
+    return '';
+  }
+}
+
+async function callAI(settings, { images, caption, mealType, dictionary }) {
   const base = String(settings.apiBase || '').replace(/\/+$/, '');
   if (!base) throw new Error('未配置 API 地址');
   if (!settings.apiKey) throw new Error('未配置 API Key');
@@ -705,7 +795,7 @@ async function callAI(settings, { images, caption, mealType }) {
       model: settings.model,
       temperature: 0.2,
       messages: [
-        { role: 'system', content: SYSTEM_PROMPT + (settings.extraPrompt ? `\n\n补充要求：\n${settings.extraPrompt}` : '') },
+        { role: 'system', content: buildSystemPrompt(settings, dictionary) },
         { role: 'user', content: userContent },
       ],
     };
@@ -805,10 +895,12 @@ async function logMeal(plugin, payload) {
   const timeStr = ts.format('HH:mm');
   const type = payload.type || guessMealType(payload.caption) || guessMealTypeByHour(ts.hour() + ts.minute() / 60);
 
+  const dictionary = await loadFoodDict(app, settings);
   const result = await callAI(settings, {
     images: imgs,
     caption: payload.caption,
     mealType: type,
+    dictionary,
   });
 
   // ---- 第二道关：AI 复核 ----
@@ -848,6 +940,11 @@ async function logMeal(plugin, payload) {
     carbs: round(result.carbs),
     protein: round(result.protein),
     fat: round(result.fat),
+    fiber: round(result.fiber),
+    sugar: round(result.sugar),
+    sodium: round(result.sodium),
+    satfat: round(result.satfat),
+    transfat: round(result.transfat),
     note: result.note,
     confidence: result.confidence,
     label: result.isLabel,
@@ -857,9 +954,10 @@ async function logMeal(plugin, payload) {
     source: payload.source || 'local',
   };
 
-  const entries = [...(await readDayEntriesFrom(app, plugin, dateStr)), entry];
-  const path = await writeDay(app, settings, dateStr, entries);
-  return { entry, path, totals: sumTotals(entries), entries };
+  const day = await readDayPayload(app, plugin, dateStr);
+  day.entries = [...day.entries, entry];
+  const path = await writeDay(app, settings, dateStr, day);
+  return { entry, path, totals: sumTotals(day.entries), entries: day.entries };
 }
 
 /* ==================================================================
@@ -877,7 +975,43 @@ async function readDayEntriesFrom(app, plugin, dateStr) {
   }
 }
 
-async function writeDay(app, settings, dateStr, entries) {
+/** 读出当天的完整数据：餐次 + 饮水 + 咖啡因 + 补剂 */
+async function readDayPayload(app, plugin, dateStr) {
+  const settings = plugin.settings || {};
+  const base = {
+    v: 2,
+    date: dateStr,
+    targets: settings.targets || DEFAULT_SETTINGS.targets,
+    entries: [],
+    water: 0,
+    caffeine: 0,
+    supps: {},
+  };
+  const path = plugin.dayPath(dateStr);
+  const f = app.vault.getAbstractFileByPath(path);
+  if (!f || !(f instanceof TFile)) return base;
+  try {
+    const text = await app.vault.read(f);
+    const fence = text.match(/```meal-log\s*\r?\n([\s\S]*?)\r?\n```/);
+    if (fence) {
+      const obj = JSON.parse(fence[1]) || {};
+      return Object.assign(base, {
+        targets: obj.targets || base.targets,
+        entries: Array.isArray(obj.entries) ? obj.entries : [],
+        water: num(obj.water),
+        caffeine: num(obj.caffeine),
+        supps: obj.supps && typeof obj.supps === 'object' ? obj.supps : {},
+      });
+    }
+    return Object.assign(base, { entries: parseEntries(text) });
+  } catch (e) {
+    return base;
+  }
+}
+
+async function writeDay(app, settings, dateStr, payload) {
+  const day = payload || {};
+  const entries = Array.isArray(day.entries) ? day.entries : Array.isArray(payload) ? payload : [];
   // 模板被清空时回退到默认路径，绝不能让 path 变成空字符串
   const tpl = String(settings ? settings.fileTemplate : '').trim() || DEFAULT_SETTINGS.fileTemplate;
   const path = normalizePath(applyTemplate(tpl, moment(dateStr, 'YYYY-MM-DD')));
@@ -898,7 +1032,15 @@ async function writeDay(app, settings, dateStr, entries) {
   // 这里只在文件为空时铺骨架，其余情况一律"追加受管区块"。
   let next = content;
   if (!next.trim()) next = skeleton(dateStr, !!settings.writeFrontmatter);
-  next = setNoteBlock(next, { v: 1, date: dateStr, targets: settings.targets, entries });
+  next = setNoteBlock(next, {
+    v: 2,
+    date: dateStr,
+    targets: settings.targets,
+    entries,
+    water: round(num(day.water)),
+    caffeine: round(num(day.caffeine)),
+    supps: day.supps && typeof day.supps === 'object' ? day.supps : {},
+  });
   if (settings.writeFrontmatter) {
     next = setFrontmatter(next, {
       date: dateStr,
@@ -919,6 +1061,45 @@ async function writeDay(app, settings, dateStr, entries) {
     await app.vault.create(path, next);
   }
   return path;
+}
+
+/** 模板直写：不调模型，按模板里存好的营养值秒写一条 */
+async function logFromTemplate(plugin, tpl, type) {
+  const ts = moment();
+  const dateStr = ts.format('YYYY-MM-DD');
+  const items = JSON.parse(JSON.stringify(tpl.items || []));
+  const t = sumTotals(items);
+  const entry = {
+    id: `${ts.valueOf()}-${Math.random().toString(36).slice(2, 7)}`,
+    ts: ts.toISOString(),
+    date: dateStr,
+    time: ts.format('HH:mm'),
+    type: type || tpl.type || guessMealTypeByHour(ts.hour() + ts.minute() / 60),
+    items,
+    calories: round(t.calories),
+    carbs: round(t.carbs),
+    protein: round(t.protein),
+    fat: round(t.fat),
+    fiber: round(t.fiber),
+    sugar: round(t.sugar),
+    sodium: round(t.sodium),
+    satfat: round(t.satfat),
+    transfat: round(t.transfat),
+    note: '',
+    confidence: 'high',
+    label: false,
+    caption: `模板：${tpl.name}`,
+    images: [],
+    image: null,
+    source: 'template',
+  };
+
+  const day = await readDayPayload(plugin.app, plugin, dateStr);
+  day.entries = [...day.entries, entry];
+  await writeDay(plugin.app, plugin.settings, dateStr, day);
+  notify(`已记录「${tpl.name}」${round(t.calories)} kcal`, 1600);
+  plugin.refreshDashboard();
+  return entry;
 }
 
 /* ==================================================================
@@ -1007,6 +1188,50 @@ function renderNoteCards(el, data, plugin) {
     const fill = bar.createDiv({ cls: 'mj-note-bar-fill' });
     const p = d.target > 0 ? Math.min(100, (d.val / d.target) * 100) : 0;
     fill.style.width = `${p.toFixed(1)}%`;
+  }
+
+  // 进阶营养：只在开启且确实有数时显示
+  const advDefs = [
+    { k: 'fiber', label: '纤维', unit: 'g' },
+    { k: 'sugar', label: '糖', unit: 'g' },
+    { k: 'sodium', label: '钠', unit: 'mg' },
+    { k: 'satfat', label: '饱和脂肪', unit: 'g' },
+    { k: 'transfat', label: '反式脂肪', unit: 'g' },
+  ];
+  const showAdv = plugin && plugin.settings && plugin.settings.advancedNutrients;
+  if (showAdv) {
+    const hasAdv = advDefs.some((d) => num(t[d.k]) > 0);
+    if (hasAdv) {
+      const adv = el.createDiv({ cls: 'mj-note-adv' });
+      for (const d of advDefs) {
+        if (!num(t[d.k])) continue;
+        const cell = adv.createDiv({ cls: 'mj-note-adv-cell' });
+        cell.createSpan({ cls: 'mj-note-adv-label', text: d.label });
+        cell.createSpan({ cls: 'mj-note-adv-val', text: `${round(t[d.k])}${d.unit}` });
+      }
+    }
+  }
+
+  // 饮水与补剂
+  const water = num(data && data.water);
+  const supps = (data && data.supps) || {};
+  const suppNames = Object.keys(supps).filter((k) => supps[k]);
+  if (water > 0 || suppNames.length) {
+    const habit = el.createDiv({ cls: 'mj-note-habit' });
+    if (water > 0) {
+      const w = habit.createDiv({ cls: 'mj-note-habit-item' });
+      const ic = w.createSpan({ cls: 'mj-note-habit-ico' });
+      setIcon(ic, 'droplets');
+      ensureIcon(ic, 'droplets');
+      w.createSpan({ text: `${round(water)} ml` });
+    }
+    for (const name of suppNames) {
+      const c = habit.createDiv({ cls: 'mj-note-habit-item is-on' });
+      const ic = c.createSpan({ cls: 'mj-note-habit-ico' });
+      setIcon(ic, 'check');
+      ensureIcon(ic, 'check');
+      c.createSpan({ text: name });
+    }
   }
 
   if (!entries.length) {
@@ -1108,6 +1333,37 @@ class CaptureModal extends Modal {
     const syncVH = bindViewport(modalEl, this);
 
     contentEl.createEl('h2', { text: '记录这一餐' });
+
+    const tpls = this.plugin.settings.templates || [];
+    if (tpls.length) {
+      const tplRow = contentEl.createDiv({ cls: 'mj-tpl-row' });
+      const tplBtn = tplRow.createEl('button', { cls: 'mj-tpl-btn' });
+      const ti = tplBtn.createSpan({ cls: 'mj-tpl-ico' });
+      setIcon(ti, 'bookmark');
+      ensureIcon(ti, 'bookmark');
+      tplBtn.createSpan({ text: '常用模板' });
+      tplBtn.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        const menu = new Menu();
+        for (const t of tpls) {
+          const kcal = round(sumTotals(t.items || []).calories);
+          menu.addItem((it) =>
+            it
+              .setTitle(`${t.name}　${kcal} kcal`)
+              .setIcon('bookmark')
+              .onClick(async () => {
+                try {
+                  await logFromTemplate(this.plugin, t, this.type);
+                  closeSmoothly(this);
+                } catch (e) {
+                  notify('失败：' + (e && e.message ? e.message : e), 4000);
+                }
+              })
+          );
+        }
+        menu.showAtMouseEvent(ev);
+      });
+    }
 
     // 餐次选择：Apple 的分段控件
     const typeRow = contentEl.createDiv({ cls: 'mj-types' });
@@ -1428,6 +1684,65 @@ async function vaultImageToBase64(app, path) {
 }
 
 /* ==================================================================
+ * 输入命名的弹窗（存模板用）
+ * ================================================================== */
+
+class PromptModal extends Modal {
+  constructor(app, opts) {
+    super(app);
+    this.opts = opts || {};
+    this.resolve = null;
+  }
+
+  openAndWait() {
+    return new Promise((resolve) => {
+      this.resolve = resolve;
+      this.open();
+    });
+  }
+
+  onOpen() {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass('mj-modal-shell');
+    contentEl.empty();
+    contentEl.addClass('mj-modal');
+    contentEl.createEl('h2', { text: this.opts.title || '命名' });
+    const input = contentEl.createEl('input', { attr: { type: 'text' }, cls: 'mj-prompt-input' });
+    input.value = this.opts.value || '';
+    input.placeholder = this.opts.placeholder || '';
+    const actions = contentEl.createDiv({ cls: 'mj-actions' });
+    const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
+    cancel.addEventListener('click', () => this.finish(null));
+    const ok = actions.createEl('button', { text: this.opts.cta || '保存', cls: 'mj-btn mj-btn-primary' });
+    ok.addEventListener('click', () => this.finish(input.value.trim()));
+    input.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') this.finish(input.value.trim());
+    });
+    setTimeout(() => {
+      try {
+        input.focus();
+      } catch (e) {
+        /* ignore */
+      }
+    }, 80);
+  }
+
+  finish(v) {
+    if (this.resolve) {
+      const r = this.resolve;
+      this.resolve = null;
+      r(v);
+    }
+    this.close();
+  }
+
+  onClose() {
+    this.contentEl.empty();
+    this.finish(null);
+  }
+}
+
+/* ==================================================================
  * 编辑某一餐（图片 + 文字，可重新识别）
  * ================================================================== */
 
@@ -1484,6 +1799,9 @@ class EditEntryModal extends Modal {
       }, 360);
     });
     this.capEl.addEventListener('blur', () => capWrap.removeClass('is-focused'));
+
+    const tplLink = contentEl.createEl('button', { cls: 'mj-edit-tpl', text: '存为常用模板' });
+    tplLink.addEventListener('click', () => this.plugin.saveTemplateFromEntry(this.entry));
 
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
     const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
@@ -1586,7 +1904,13 @@ class EditEntryModal extends Modal {
           if (b) imgs.push(b);
         }
         if (!imgs.length && !caption) throw new Error('没有图片也没有文字，无法识别');
-        const r = await callAI(this.plugin.settings, { images: imgs, caption, mealType: this.entry.type });
+        const dictionary = await loadFoodDict(this.app, this.plugin.settings);
+        const r = await callAI(this.plugin.settings, {
+          images: imgs,
+          caption,
+          mealType: this.entry.type,
+          dictionary,
+        });
         if (!r.isMeal) throw new Error('AI 判断这不是一餐' + (r.note ? '：' + r.note : ''));
         Object.assign(patch, {
           items: r.items,
@@ -1594,16 +1918,20 @@ class EditEntryModal extends Modal {
           carbs: round(r.carbs),
           protein: round(r.protein),
           fat: round(r.fat),
+          fiber: round(r.fiber),
+          sugar: round(r.sugar),
+          sodium: round(r.sodium),
+          satfat: round(r.satfat),
+          transfat: round(r.transfat),
           note: r.note,
           confidence: r.confidence,
           label: r.isLabel,
         });
       }
 
-      const entries = (await this.plugin.readDayEntries(this.dateStr)).map((e) =>
-        e.id === this.entry.id ? Object.assign({}, e, patch) : e
-      );
-      await writeDay(this.app, this.plugin.settings, this.dateStr, entries);
+      const day = await readDayPayload(this.app, this.plugin, this.dateStr);
+      day.entries = day.entries.map((e) => (e.id === this.entry.id ? Object.assign({}, e, patch) : e));
+      await writeDay(this.app, this.plugin.settings, this.dateStr, day);
 
       notice.hide();
       notify(rerun ? '已重新识别' : '已保存', 1200);
@@ -1682,6 +2010,7 @@ class CalendarModal extends Modal {
     this.mode = 'month';
     this.lastMode = 'month';
     this.metric = 'calories';
+    this.range = 30;
     this.cursor = moment();
     this.selectedDs = '';
     this.ROWS = 6;
@@ -1706,6 +2035,7 @@ class CalendarModal extends Modal {
     for (const [k, label] of [
       ['month', '月'],
       ['year', '年'],
+      ['trend', '趋势'],
     ]) {
       const b = seg.createEl('button', { cls: 'mj-seg-btn', text: label });
       b.addEventListener('click', () => {
@@ -1721,6 +2051,7 @@ class CalendarModal extends Modal {
     // 指标选择：一个按钮，点开是带图标的列表。
     // 以后要加「鱼油 / 维生素 D」之类的补剂，只往 METRIC_KEYS 里加一项就行。
     this.headEl = head;
+    this.metrics = buildMetrics(this.plugin.settings);
     this.metricBtn = head.createEl('button', { cls: 'mj-metric-btn' });
     this.metricBtn.setAttribute('aria-label', '选择统计指标');
     this.metricBtnIco = this.metricBtn.createSpan({ cls: 'mj-metric-ico' });
@@ -1742,8 +2073,12 @@ class CalendarModal extends Modal {
   }
 
   metricTarget() {
-    const t = (this.plugin.settings && this.plugin.settings.targets) || {};
-    return num(t[this.metric]) || num(DEFAULT_SETTINGS.targets[this.metric]);
+    const s = this.plugin.settings || {};
+    if (this.metric === 'water') return num(s.waterTarget) || 2000;
+    const adv = s.advTargets || {};
+    if (adv[this.metric] != null) return num(adv[this.metric]);
+    const tg = s.targets || {};
+    return num(tg[this.metric]) || num(DEFAULT_SETTINGS.targets[this.metric]) || 0;
   }
 
   metricValue(ds) {
@@ -1796,7 +2131,8 @@ class CalendarModal extends Modal {
     const view = document.createElement('div');
     view.className = `mj-view mj-view-${this.mode}`;
     if (this.mode === 'month') this.buildMonth(view);
-    else this.buildYear(view);
+    else if (this.mode === 'year') this.buildYear(view);
+    else this.buildTrend(view);
 
     if (!oldView || !oldView.parentNode) {
       body.appendChild(view);
@@ -1828,7 +2164,7 @@ class CalendarModal extends Modal {
 
   updateMetricBtn() {
     if (!this.metricBtnIco) return;
-    const m = METRIC_KEYS.find((x) => x.k === this.metric) || METRIC_KEYS[0];
+    const m = (this.metrics || METRIC_KEYS).find((x) => x.k === this.metric) || METRIC_KEYS[0];
     this.metricBtnIco.empty();
     setIcon(this.metricBtnIco, m.icon);
     ensureIcon(this.metricBtnIco, m.icon);
@@ -1841,7 +2177,7 @@ class CalendarModal extends Modal {
       return;
     }
     const menu = this.headEl.createDiv({ cls: 'mj-metric-menu' });
-    for (const m of METRIC_KEYS) {
+    for (const m of this.metrics) {
       const item = menu.createEl('button', { cls: 'mj-metric-item' });
       if (m.k === this.metric) item.addClass('is-active');
       const ic = item.createSpan({ cls: 'mj-metric-item-ico' });
@@ -1954,7 +2290,7 @@ class CalendarModal extends Modal {
       if (mv != null) {
         cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(mv)) });
       }
-      const unit = (METRIC_KEYS.find((m) => m.k === this.metric) || {}).unit || '';
+      const unit = ((this.metrics || METRIC_KEYS).find((m) => m.k === this.metric) || {}).unit || '';
       const label = mv != null ? `${ds}　${round(mv)} ${unit}` : `${ds}　无记录`;
       cell.title = label;
       cell.setAttribute('aria-label', label);
@@ -2065,9 +2401,82 @@ class CalendarModal extends Modal {
     }, 160);
   }
 
+  /** 趋势：近 N 天的折线，看波动 */
+  buildTrend(view) {
+    const list = this.metrics || METRIC_KEYS;
+    const meta = list.find((m) => m.k === this.metric) || METRIC_KEYS[0];
+    const range = this.range || 30;
+
+    const seg = view.createDiv({ cls: 'mj-seg mj-seg-range' });
+    for (const r of [7, 30, 90]) {
+      const b = seg.createEl('button', { cls: `mj-seg-btn${range === r ? ' is-active' : ''}`, text: `${r} 天` });
+      b.addEventListener('click', () => {
+        if (this.range === r) return;
+        this.range = r;
+        this.render(0);
+      });
+    }
+
+    const pts = [];
+    for (let i = range - 1; i >= 0; i--) {
+      const ds = moment().subtract(i, 'days').format('YYYY-MM-DD');
+      const v = this.metricValue(ds);
+      pts.push({ ds, v: v == null ? 0 : num(v), has: v != null });
+    }
+
+    const recorded = pts.filter((p) => p.has);
+    const sum = recorded.reduce((a, p) => a + p.v, 0);
+    const avg = recorded.length ? sum / recorded.length : 0;
+    const peak = recorded.reduce((a, p) => Math.max(a, p.v), 0);
+
+    const head = view.createDiv({ cls: 'mj-trend-head' });
+    const stat = (label, value, unit) => {
+      const cell = head.createDiv({ cls: 'mj-trend-stat' });
+      cell.createDiv({ cls: 'mj-trend-stat-val', text: `${round(value)}${unit}` });
+      cell.createDiv({ cls: 'mj-trend-stat-label', text: label });
+    };
+    stat('平均', avg, meta.unit === 'kcal' ? '' : meta.unit);
+    stat('最高', peak, meta.unit === 'kcal' ? '' : meta.unit);
+    stat('记录', recorded.length, ' 天');
+
+    const W = 320;
+    const H = 150;
+    const PAD = 12;
+    const target = this.metricTarget();
+    const maxV = Math.max(peak, target, 1);
+    const x = (i) => PAD + (i * (W - PAD * 2)) / Math.max(1, pts.length - 1);
+    const y = (v) => H - PAD - (v / maxV) * (H - PAD * 2);
+
+    let line = '';
+    let area = `M ${x(0).toFixed(1)} ${(H - PAD).toFixed(1)}`;
+    pts.forEach((p, i) => {
+      const px = x(i).toFixed(1);
+      const py = y(p.v).toFixed(1);
+      line += `${i ? 'L' : 'M'} ${px} ${py} `;
+      area += ` L ${px} ${py}`;
+    });
+    area += ` L ${x(pts.length - 1).toFixed(1)} ${(H - PAD).toFixed(1)} Z`;
+
+    const ty = y(target).toFixed(1);
+    const chart = view.createDiv({ cls: 'mj-trend-chart' });
+    chart.innerHTML =
+      `<svg viewBox="0 0 ${W} ${H}" class="mj-trend-svg" role="img" aria-label="${meta.label}趋势">` +
+      `<path d="${area}" class="mj-trend-area"></path>` +
+      `<line x1="${PAD}" y1="${ty}" x2="${W - PAD}" y2="${ty}" class="mj-trend-target"></line>` +
+      `<path d="${line}" class="mj-trend-line"></path>` +
+      `</svg>`;
+
+    const axis = view.createDiv({ cls: 'mj-trend-axis' });
+    const first = pts[0];
+    const last = pts[pts.length - 1];
+    axis.createSpan({ text: moment(first.ds).format('M月D日') });
+    axis.createSpan({ text: `目标 ${round(target)}${meta.unit}` });
+    axis.createSpan({ text: moment(last.ds).format('M月D日') });
+  }
+
   buildYear(view) {
     const weeks = 52;
-    const unit = (METRIC_KEYS.find((m) => m.k === this.metric) || {}).unit || '';
+    const unit = ((this.metrics || METRIC_KEYS).find((m) => m.k === this.metric) || {}).unit || '';
     const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
     const todayStr = moment().format('YYYY-MM-DD');
     const offset = ((moment().day() - ws + 7) % 7) + (weeks - 1) * 7;
@@ -2153,9 +2562,11 @@ class MealDashboardView extends ItemView {
     applyScale(root, this.plugin.settings);
 
     const today = moment().format('YYYY-MM-DD');
-    const entries = await this.plugin.readDayEntries(today);
+    const dayData = await readDayPayload(this.app, this.plugin, today);
+    const entries = dayData.entries;
     const totals = sumTotals(entries);
     const tg = this.plugin.settings.targets;
+    const cfg = this.plugin.settings;
 
     // 头部
     const head = root.createDiv({ cls: 'mj-dash-head' });
@@ -2206,6 +2617,65 @@ class MealDashboardView extends ItemView {
       wrap.appendChild(svg);
       const pctEl = wrap.createDiv({ cls: 'mj-ring-pct', text: `${pct}%` });
       pctEl.style.color = r.color;
+    }
+
+    // 进阶营养（可选）
+    if (cfg.advancedNutrients) {
+      const advDefs = [
+        { k: 'fiber', label: '纤维', unit: 'g' },
+        { k: 'sugar', label: '糖', unit: 'g' },
+        { k: 'sodium', label: '钠', unit: 'mg' },
+        { k: 'satfat', label: '饱和脂肪', unit: 'g' },
+        { k: 'transfat', label: '反式脂肪', unit: 'g' },
+      ];
+      const adv = root.createDiv({ cls: 'mj-adv' });
+      for (const d of advDefs) {
+        const cell = adv.createDiv({ cls: 'mj-adv-cell' });
+        cell.createDiv({ cls: 'mj-adv-val', text: `${round(totals[d.k])}${d.unit}` });
+        cell.createDiv({ cls: 'mj-adv-label', text: d.label });
+      }
+    }
+
+    // 饮水与补剂
+    if (cfg.trackHabits) {
+      const habit = root.createDiv({ cls: 'mj-habit' });
+      const hTop = habit.createDiv({ cls: 'mj-habit-top' });
+      const hTitle = hTop.createDiv({ cls: 'mj-habit-title' });
+      const hIco = hTitle.createSpan({ cls: 'mj-habit-ico' });
+      setIcon(hIco, 'droplets');
+      ensureIcon(hIco, 'droplets');
+      hTitle.createSpan({ text: '饮水' });
+      hTop.createSpan({
+        cls: 'mj-habit-num',
+        text: `${round(dayData.water)} / ${round(cfg.waterTarget)} ml`,
+      });
+
+      const bar = habit.createDiv({ cls: 'mj-habit-bar' });
+      const fill = bar.createDiv({ cls: 'mj-habit-fill' });
+      const pct = cfg.waterTarget > 0 ? Math.min(100, (num(dayData.water) / num(cfg.waterTarget)) * 100) : 0;
+      fill.style.width = `${pct.toFixed(1)}%`;
+
+      const btns = habit.createDiv({ cls: 'mj-habit-btns' });
+      for (const ml of [200, 300, 500]) {
+        const b = btns.createEl('button', { cls: 'mj-habit-btn', text: `+${ml}` });
+        b.addEventListener('click', () => this.plugin.bumpWater(ml));
+      }
+      const undo = btns.createEl('button', { cls: 'mj-habit-btn is-ghost', text: '撤回' });
+      undo.addEventListener('click', () => this.plugin.bumpWater(-250));
+
+      const suppNames = this.plugin.supplementNames();
+      if (suppNames.length) {
+        const chips = habit.createDiv({ cls: 'mj-habit-chips' });
+        for (const name of suppNames) {
+          const on = !!(dayData.supps && dayData.supps[name]);
+          const chip = chips.createEl('button', { cls: `mj-supp${on ? ' is-on' : ''}` });
+          const ci = chip.createSpan({ cls: 'mj-supp-ico' });
+          setIcon(ci, on ? 'check' : 'plus');
+          ensureIcon(ci, on ? 'check' : 'plus');
+          chip.createSpan({ text: name });
+          chip.addEventListener('click', () => this.plugin.toggleSupp(name));
+        }
+      }
     }
 
     // 今日餐次列表
@@ -2598,6 +3068,74 @@ class MealJournalSettingTab extends PluginSettingTab {
     ];
     for (const [key, label, ph] of tgDefs) {
   
+    containerEl.createEl('h3', { text: '进阶与习惯' });
+
+    new Setting(containerEl)
+      .setName('进阶营养层')
+      .setDesc('让 AI 额外估算膳食纤维、糖、钠、饱和脂肪、反式脂肪。会多花一点输出 token。')
+      .addToggle((t) =>
+        t.setValue(!!s.advancedNutrients).onChange(async (v) => {
+          s.advancedNutrients = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshDashboard();
+          this.display();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('补剂与水分')
+      .setDesc('在面板里记录每天的饮水量和补剂打卡。')
+      .addToggle((t) =>
+        t.setValue(!!s.trackHabits).onChange(async (v) => {
+          s.trackHabits = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshDashboard();
+          this.display();
+        })
+      );
+
+    if (s.trackHabits) {
+      new Setting(containerEl)
+        .setName('每日饮水目标')
+        .setDesc('单位毫升。')
+        .addText((t) =>
+          t
+            .setValue(String(s.waterTarget || 2000))
+            .onChange(async (v) => {
+              s.waterTarget = Math.max(0, Number(v) || 0);
+              await this.plugin.saveSettings();
+              this.plugin.refreshDashboard();
+            })
+        );
+
+      new Setting(containerEl)
+        .setName('补剂清单')
+        .setDesc('用逗号分隔，面板里会按这个列表生成打卡按钮。')
+        .addText((t) =>
+          t
+            .setValue(s.supplementList || '')
+            .setPlaceholder('肌酸,鱼油,维生素D')
+            .onChange(async (v) => {
+              s.supplementList = v;
+              await this.plugin.saveSettings();
+              this.plugin.refreshDashboard();
+            })
+        );
+    }
+
+    new Setting(containerEl)
+      .setName('个人食物字典')
+      .setDesc('填一篇笔记的路径（如 MealLog/FoodDict.md）。每次识别前会自动读取并拼进提示词，比在下面写长段提示更好维护。')
+      .addText((t) =>
+        t
+          .setPlaceholder('MealLog/FoodDict.md')
+          .setValue(s.foodDictPath || '')
+          .onChange(async (v) => {
+            s.foodDictPath = v.trim();
+            await this.plugin.saveSettings();
+          })
+      );
+
     new Setting(containerEl)
       .setName('写入笔记属性')
       .setDesc('把日期和四项总计写进 frontmatter（笔记顶部的属性面板）。关掉更清爽，但 Dataview 就没法按属性查了。')
@@ -2865,25 +3403,42 @@ class MealJournalPlugin extends Plugin {
       if (!date) continue;
 
       let row = null;
-      if (fm.calories != null) {
+      try {
+        const body = await this.app.vault.cachedRead(f);
+        const fence = body.match(/```meal-log\s*\r?\n([\s\S]*?)\r?\n```/);
+        if (fence) {
+          const obj = JSON.parse(fence[1]) || {};
+          const t = sumTotals(Array.isArray(obj.entries) ? obj.entries : []);
+          row = {
+            calories: t.calories,
+            carbs: t.carbs,
+            protein: t.protein,
+            fat: t.fat,
+            fiber: t.fiber,
+            sugar: t.sugar,
+            sodium: t.sodium,
+            satfat: t.satfat,
+            transfat: t.transfat,
+            water: num(obj.water),
+          };
+        }
+      } catch (e) {
+        row = null;
+      }
+      // 旧格式兜底：只有 frontmatter 没有代码块
+      if (!row && fm.calories != null) {
         row = {
           calories: num(fm.calories),
           carbs: num(fm.carbs_g),
           protein: num(fm.protein_g),
           fat: num(fm.fat_g),
+          fiber: 0,
+          sugar: 0,
+          sodium: 0,
+          satfat: 0,
+          transfat: 0,
+          water: 0,
         };
-      } else {
-        // 关掉「笔记属性」之后没有 frontmatter，改从 meal-log 块里算
-        try {
-          const body = await this.app.vault.cachedRead(f);
-          const es = parseEntries(body);
-          if (es.length) {
-            const t = sumTotals(es);
-            row = { calories: t.calories, carbs: t.carbs, protein: t.protein, fat: t.fat };
-          }
-        } catch (e) {
-          row = null;
-        }
       }
       if (row) map[date] = row;
     }
@@ -2928,7 +3483,16 @@ class MealJournalPlugin extends Plugin {
         if (!dateStr) continue;
 
         const totals = sumTotals(entries);
-        let next = setNoteBlock(content, { v: 1, date: dateStr, targets: this.settings.targets, entries });
+        const prev = await readDayPayload(this.app, this, dateStr);
+        let next = setNoteBlock(content, {
+          v: 2,
+          date: dateStr,
+          targets: this.settings.targets,
+          entries,
+          water: prev.water,
+          caffeine: prev.caffeine,
+          supps: prev.supps,
+        });
         if (this.settings.writeFrontmatter) {
           next = setFrontmatter(next, {
             date: dateStr,
@@ -2953,18 +3517,68 @@ class MealJournalPlugin extends Plugin {
 
   /** 删掉一餐：确认后从当天的 meal-log 块里移除并重写整篇，数字自动回算 */
   async deleteEntry(dateStr, id) {
-    const before = await this.readDayEntries(dateStr);
-    const after = before.filter((e) => e.id !== id);
-    if (after.length === before.length) {
+    const day = await readDayPayload(this.app, this, dateStr);
+    const before = day.entries.length;
+    day.entries = day.entries.filter((e) => e.id !== id);
+    if (day.entries.length === before) {
       // 笔记被手改过、或这一餐已经不在文件里了，不要静默失败
       notify('这条记录已经不在笔记里了，刷新一下面板', 3000);
       this.refreshDashboard();
       return false;
     }
-    await writeDay(this.app, this.settings, dateStr, after);
+    await writeDay(this.app, this.settings, dateStr, day);
     notify('已删除这条记录');
     this.refreshDashboard();
     return true;
+  }
+
+  /** 今日饮水 +N 毫升 */
+  async bumpWater(delta) {
+    const today = moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, today);
+    day.water = Math.max(0, Math.round(num(day.water) + num(delta)));
+    await writeDay(this.app, this.settings, today, day);
+    this.refreshDashboard();
+  }
+
+  /** 补剂打卡：今天吃了就点一下 */
+  async toggleSupp(name) {
+    const today = moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, today);
+    const supps = day.supps && typeof day.supps === 'object' ? day.supps : {};
+    supps[name] = !supps[name];
+    day.supps = supps;
+    await writeDay(this.app, this.settings, today, day);
+    this.refreshDashboard();
+  }
+
+  supplementNames() {
+    return String(this.settings.supplementList || '')
+      .split(/[,，、\s]+/)
+      .map((x) => x.trim())
+      .filter(Boolean);
+  }
+
+  /** 把某一餐存成常用模板 */
+  async saveTemplateFromEntry(entry) {
+    const names = (entry.items || []).map((i) => i.name).filter(Boolean);
+    const name = await new PromptModal(this.app, {
+      title: '存为常用模板',
+      value: names.slice(0, 2).join('+'),
+      placeholder: '例如：睡前奶昔',
+      cta: '保存',
+    }).openAndWait();
+    if (!name) return;
+    const tpl = {
+      id: `t${Date.now()}`,
+      name,
+      type: entry.type || '',
+      items: JSON.parse(JSON.stringify(entry.items || [])),
+      createdAt: new Date().toISOString(),
+    };
+    this.settings.templates = [...(this.settings.templates || []), tpl];
+    await this.saveSettings();
+    notify(`已保存模板「${name}」`, 1600);
   }
 
   askEdit(dateStr, entry) {

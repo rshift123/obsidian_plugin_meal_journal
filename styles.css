@@ -2612,3 +2612,359 @@ body.theme-dark .mj-note .mj-note-tip {
     animation: none;
   }
 }
+
+/* 笔记卡片：进阶营养与饮水补剂 */
+.mj-note .mj-note-adv {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mj-sp-2) var(--mj-sp-4);
+  margin-top: var(--mj-sp-2);
+  padding: var(--mj-sp-3) var(--mj-sp-4);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-note .mj-note-adv-cell {
+  display: flex;
+  align-items: baseline;
+  gap: 4px;
+  font-size: var(--mj-fs-caption);
+}
+
+.mj-note .mj-note-adv-label {
+  color: var(--text-muted);
+}
+
+.mj-note .mj-note-adv-val {
+  color: var(--text-normal);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-habit {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mj-sp-2);
+  margin-top: var(--mj-sp-2);
+}
+
+.mj-note .mj-note-habit-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 10px;
+  border-radius: var(--mj-r-full);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-habit-item.is-on {
+  color: var(--interactive-accent);
+}
+
+.mj-note .mj-note-habit-ico {
+  display: flex;
+}
+
+.mj-note .mj-note-habit-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ------------------------------------------------------------------
+   面板：进阶营养条
+   ------------------------------------------------------------------ */
+
+.mj-dash .mj-adv {
+  display: grid;
+  grid-template-columns: repeat(5, 1fr);
+  gap: var(--mj-sp-1);
+  margin: 0 var(--mj-sp-1) var(--mj-sp-4);
+  padding: var(--mj-sp-3) var(--mj-sp-2);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-dash .mj-adv-cell {
+  text-align: center;
+  min-width: 0;
+}
+
+.mj-dash .mj-adv-val {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-dash .mj-adv-label {
+  margin-top: 2px;
+  color: var(--text-faint);
+  font-size: calc(10px * var(--mj-scale));
+  line-height: 1.2;
+}
+
+/* ------------------------------------------------------------------
+   面板：饮水与补剂
+   ------------------------------------------------------------------ */
+
+.mj-dash .mj-habit {
+  margin: 0 var(--mj-sp-1) var(--mj-sp-4);
+  padding: var(--mj-sp-3) var(--mj-sp-4);
+  border-radius: var(--mj-r-lg);
+  background: var(--background-secondary);
+}
+
+.mj-dash .mj-habit-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-2);
+}
+
+.mj-dash .mj-habit-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+}
+
+.mj-dash .mj-habit-ico {
+  display: flex;
+  color: var(--color-blue);
+}
+
+.mj-dash .mj-habit-ico svg {
+  width: 15px;
+  height: 15px;
+}
+
+.mj-dash .mj-habit-num {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-dash .mj-habit-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--background-modifier-border);
+  overflow: hidden;
+}
+
+.mj-dash .mj-habit-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--color-blue);
+  transition: width 320ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.mj-dash .mj-habit-btns {
+  display: flex;
+  gap: var(--mj-sp-1);
+  margin-top: var(--mj-sp-2);
+}
+
+.mj-dash .mj-habit-btn {
+  flex: 1 1 0;
+  min-height: 32px;
+  padding: 0 4px;
+  border: none;
+  border-radius: var(--mj-r-sm);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-dash .mj-habit-btn:hover {
+  background: var(--background-modifier-border);
+}
+
+.mj-dash .mj-habit-btn.is-ghost {
+  color: var(--text-muted);
+  background: transparent;
+}
+
+.mj-dash .mj-habit-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mj-sp-1);
+  margin-top: var(--mj-sp-2);
+}
+
+.mj-dash .mj-supp {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  min-height: 28px;
+  padding: 0 10px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-dash .mj-supp.is-on {
+  border-color: transparent;
+  background: var(--interactive-accent);
+  color: var(--text-on-accent);
+}
+
+.mj-dash .mj-supp-ico {
+  display: flex;
+}
+
+.mj-dash .mj-supp-ico svg {
+  width: 12px;
+  height: 12px;
+}
+
+/* ------------------------------------------------------------------
+   统计：趋势折线
+   ------------------------------------------------------------------ */
+
+.mj-modal .mj-seg-range {
+  align-self: flex-start;
+  margin-bottom: var(--mj-sp-3);
+}
+
+.mj-modal .mj-trend-head {
+  display: flex;
+  gap: var(--mj-sp-3);
+  margin-bottom: var(--mj-sp-3);
+}
+
+.mj-modal .mj-trend-stat {
+  flex: 1 1 0;
+  padding: var(--mj-sp-2) var(--mj-sp-3);
+  border-radius: var(--mj-r-md);
+  background: var(--background-secondary);
+}
+
+.mj-modal .mj-trend-stat-val {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-trend-stat-label {
+  margin-top: 2px;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+}
+
+.mj-modal .mj-trend-chart {
+  width: 100%;
+}
+
+.mj-modal .mj-trend-svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+
+.mj-modal .mj-trend-area {
+  fill: var(--interactive-accent);
+  opacity: 0.14;
+  stroke: none;
+}
+
+.mj-modal .mj-trend-line {
+  fill: none;
+  stroke: var(--interactive-accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+
+.mj-modal .mj-trend-target {
+  stroke: var(--background-modifier-border);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+}
+
+.mj-modal .mj-trend-axis {
+  display: flex;
+  justify-content: space-between;
+  margin-top: var(--mj-sp-1);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ------------------------------------------------------------------
+   模板与命名弹窗
+   ------------------------------------------------------------------ */
+
+.mj-modal .mj-tpl-row {
+  display: flex;
+  margin-bottom: var(--mj-sp-2);
+}
+
+.mj-modal .mj-tpl-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-tpl-btn:hover {
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+}
+
+.mj-modal .mj-tpl-ico {
+  display: flex;
+}
+
+.mj-modal .mj-tpl-ico svg {
+  width: 13px;
+  height: 13px;
+}
+
+.mj-modal .mj-edit-tpl {
+  display: block;
+  margin-top: var(--mj-sp-2);
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-accent);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-prompt-input {
+  width: 100%;
+  margin-bottom: var(--mj-sp-3);
+  padding: 10px 14px;
+  border-radius: var(--mj-r-md);
+  font-family: inherit;
+  font-size: 16px;
+}
