@@ -1336,6 +1336,7 @@ class CaptureModal extends Modal {
     applyScale(contentEl, this.plugin.settings);
     contentEl.addClass('mj-modal');
     const syncVH = bindViewport(modalEl, this);
+    attachSheetDrag(this, modalEl, contentEl, syncVH);
 
     contentEl.createEl('h2', { text: '记录这一餐' });
 
@@ -1518,18 +1519,8 @@ class CaptureModal extends Modal {
     this.captionEl = cap;
 
     capDone.addEventListener('click', () => cap.blur());
-    cap.addEventListener('focus', () => {
-      capWrap.addClass('is-focused');
-      // 等键盘动画结束、视口稳定后再滚，否则滚完位置又变了
-      setTimeout(() => {
-        syncVH();
-        try {
-          cap.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } catch (e) {
-          /* ignore */
-        }
-      }, 360);
-    });
+    // 滚动由 attachSheetDrag 的统一委托处理，这里只负责「完成」按钮的显隐
+    cap.addEventListener('focus', () => capWrap.addClass('is-focused'));
     cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
     // 操作
@@ -1625,43 +1616,176 @@ function closeSmoothly(modal) {
  * 所以 vh 单位算出来的高度还是整屏，弹窗底部照样被键盘盖住。
  * 这里把真实的视觉高度写成 --mj-vh，CSS 用它算 max-height。
  */
+/**
+ * 键盘遮挡的根治办法。
+ *
+ * 之前的做法是给弹窗父级加 padding-bottom（猜键盘高度），失败的原因是：
+ * 那个父级 height:auto，加 padding 只会把它撑高，内容照样溢出到键盘下面。
+ *
+ * 现在换个思路：不去猜键盘多高，而是把「弹窗外层容器」直接钉在
+ * visualViewport 上——键盘弹起时 visualViewport 会缩小，容器跟着缩，
+ * 于是容器本身就是「键盘上沿以上」那块可见区域。弹窗贴在容器底部，
+ * 就永远在键盘上方。
+ */
 function bindViewport(el, host) {
-  const sync = () => {
+  const container = (el.closest && el.closest('.modal-container')) || el.parentElement;
+
+  const apply = () => {
+    if (!container) return;
     const vv = window.visualViewport;
-    const h = vv && vv.height ? vv.height : window.innerHeight;
-    const offset = vv && vv.offsetTop ? vv.offsetTop : 0;
-    const kb = Math.max(0, Math.round(window.innerHeight - h - offset));
+    const h = Math.round((vv && vv.height) || window.innerHeight || 0);
+    const top = Math.round((vv && vv.offsetTop) || 0);
     try {
-      el.style.setProperty('--mj-vh', `${Math.round(h)}px`);
-      el.style.setProperty('--mj-kb', `${kb}px`);
-      // iOS 的 position:fixed 相对布局视口，键盘不收它。给外层容器垫一段
-      // 等于键盘高度的下边距，整张弹窗就被顶到键盘上方了。
-      const container = el.parentElement;
+      container.style.setProperty('--mj-vvh', `${h}px`);
+      container.style.setProperty('--mj-vtop', `${top}px`);
+      container.classList.add('mj-vv-host');
+    } catch (e) {
+      /* ignore */
+    }
+  };
+
+  apply();
+
+  const vv = window.visualViewport;
+  const onResize = () => apply();
+  try {
+    if (vv && vv.addEventListener) {
+      vv.addEventListener('resize', onResize);
+      vv.addEventListener('scroll', onResize);
+    }
+    window.addEventListener('resize', onResize);
+  } catch (e) {
+    /* ignore */
+  }
+
+  host._vpCleanup = () => {
+    try {
+      if (vv && vv.removeEventListener) {
+        vv.removeEventListener('resize', onResize);
+        vv.removeEventListener('scroll', onResize);
+      }
+      window.removeEventListener('resize', onResize);
       if (container) {
-        if (kb > 0) container.style.paddingBottom = `${kb}px`;
-        else container.style.paddingBottom = '';
+        container.classList.remove('mj-vv-host');
+        container.style.removeProperty('--mj-vvh');
+        container.style.removeProperty('--mj-vtop');
       }
     } catch (e) {
       /* ignore */
     }
   };
-  sync();
-  const vv = window.visualViewport;
-  if (vv && vv.addEventListener) {
-    vv.addEventListener('resize', sync);
-    vv.addEventListener('scroll', sync);
-    host._vpCleanup = () => {
+
+  return apply;
+}
+
+/**
+ * 把弹窗变成可下拉关闭的 sheet（按 gestures 的两段式）：
+ * - track 阶段：1:1 跟手，直接写 transform，不加任何过渡
+ * - release 阶段：过距离或速度阈值就滑下关闭，否则回弹
+ * 关闭与回弹都用 transition，不用 keyframe —— 手指随时能抓住
+ */
+function attachSheetDrag(modal, modalEl, contentEl, applyViewport) {
+  if (!modalEl || !contentEl) return;
+
+  // 拖拽把手：视觉只有 4px，热区靠 ::after 撑到 46px
+  const grip = document.createElement('div');
+  grip.className = 'mj-sheet-grip';
+  grip.setAttribute('role', 'button');
+  grip.setAttribute('aria-label', '下拉关闭');
+  const bar = document.createElement('span');
+  bar.className = 'mj-sheet-grip-bar';
+  grip.appendChild(bar);
+  try {
+    if (contentEl.parentElement === modalEl) modalEl.insertBefore(grip, contentEl);
+    else modalEl.insertBefore(grip, modalEl.firstChild);
+  } catch (e) {
+    try {
+      modalEl.appendChild(grip);
+    } catch (err) {
+      /* ignore */
+    }
+  }
+
+  let dragging = false;
+  let startY = 0;
+  let dy = 0;
+  let lastY = 0;
+  let lastT = 0;
+  let vel = 0;
+
+  const setY = (y) => {
+    modalEl.style.transform = y ? `translateY(${y}px)` : '';
+  };
+
+  grip.addEventListener('pointerdown', (e) => {
+    dragging = true;
+    startY = e.clientY;
+    lastY = e.clientY;
+    lastT = performance.now();
+    vel = 0;
+    dy = 0;
+    modalEl.classList.add('is-dragging');
+    try {
+      grip.setPointerCapture(e.pointerId);
+    } catch (err) {
+      /* ignore */
+    }
+    e.preventDefault();
+  });
+
+  grip.addEventListener('pointermove', (e) => {
+    if (!dragging) return;
+    const now = performance.now();
+    const dt = now - lastT;
+    if (dt > 0) vel = (e.clientY - lastY) / dt;
+    lastY = e.clientY;
+    lastT = now;
+    // 只允许向下拖：向上没有内容，硬顶住比橡皮筋更自然
+    dy = Math.max(0, e.clientY - startY);
+    setY(dy);
+  });
+
+  const finish = () => {
+    if (!dragging) return;
+    dragging = false;
+    modalEl.classList.remove('is-dragging');
+    const h = modalEl.offsetHeight || 420;
+    // 距离或速度任一达标就关：只判距离会让快速一甩被忽略
+    const shouldClose = dy > h * 0.3 || vel > 0.5;
+    if (shouldClose) {
+      modalEl.classList.add('is-sheet-closing');
+      setY(h + 60);
+      setTimeout(() => {
+        try {
+          modal.close();
+        } catch (e) {
+          /* ignore */
+        }
+      }, 240);
+    } else {
+      setY(0);
+    }
+    dy = 0;
+    vel = 0;
+  };
+
+  grip.addEventListener('pointerup', finish);
+  grip.addEventListener('pointercancel', finish);
+
+  // 所有输入框获得焦点时，等键盘动画结束再把它滚到可见区中间。
+  // 用事件委托，CaptureModal / EditEntryModal 里新增的输入框都能覆盖。
+  contentEl.addEventListener('focusin', (e) => {
+    const t = e.target;
+    if (!t || (t.tagName !== 'INPUT' && t.tagName !== 'TEXTAREA')) return;
+    setTimeout(() => {
+      if (typeof applyViewport === 'function') applyViewport();
       try {
-        vv.removeEventListener('resize', sync);
-        vv.removeEventListener('scroll', sync);
-        const container = el.parentElement;
-        if (container) container.style.paddingBottom = '';
-      } catch (e) {
+        t.scrollIntoView({ behavior: 'smooth', block: 'center' });
+      } catch (err) {
         /* ignore */
       }
-    };
-  }
-  return sync;
+    }, 360);
+  });
 }
 
 /** 把 vault 里的图片读成 base64，供重新识别用 */
@@ -1770,6 +1894,7 @@ class EditEntryModal extends Modal {
     contentEl.addClass('mj-modal');
     applyScale(contentEl, this.plugin.settings);
     const syncVH = bindViewport(modalEl, this);
+    attachSheetDrag(this, modalEl, contentEl, syncVH);
 
     contentEl.createEl('h2', { text: '编辑这一餐' });
 
@@ -1813,17 +1938,7 @@ class EditEntryModal extends Modal {
     this.capEl.placeholder = '比如「米饭 150g」「三个鸡翅」';
     this.capEl.rows = 3;
     done.addEventListener('click', () => this.capEl.blur());
-    this.capEl.addEventListener('focus', () => {
-      capWrap.addClass('is-focused');
-      setTimeout(() => {
-        syncVH();
-        try {
-          this.capEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-        } catch (e) {
-          /* ignore */
-        }
-      }, 360);
-    });
+    this.capEl.addEventListener('focus', () => capWrap.addClass('is-focused'));
     this.capEl.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
     const tplLink = contentEl.createEl('button', { cls: 'mj-edit-tpl', text: '存为常用模板' });
