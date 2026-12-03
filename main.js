@@ -2632,6 +2632,18 @@ class MealDashboardView extends ItemView {
     await this.render();
   }
 
+  /** 加完水只更新条和数字，不重建面板（重建会打断进度条的过渡） */
+  setWater(v) {
+    const target = num(this.plugin.settings.waterTarget) || 2000;
+    if (this._waterFill) {
+      const pct = target > 0 ? Math.min(100, (num(v) / target) * 100) : 0;
+      this._waterFill.style.width = `${pct.toFixed(1)}%`;
+    }
+    if (this._waterNum) {
+      this._waterNum.textContent = `${round(v)} / ${round(target)} ml`;
+    }
+  }
+
   async render() {
     const root = this.contentEl;
     root.empty();
@@ -2743,23 +2755,33 @@ class MealDashboardView extends ItemView {
       setIcon(hIco, 'droplets');
       ensureIcon(hIco, 'droplets');
       hTitle.createSpan({ text: '饮水' });
-      hTop.createSpan({
+      this._waterNum = hTop.createSpan({
         cls: 'mj-habit-num',
         text: `${round(dayData.water)} / ${round(cfg.waterTarget)} ml`,
       });
 
       const bar = habit.createDiv({ cls: 'mj-habit-bar' });
       const fill = bar.createDiv({ cls: 'mj-habit-fill' });
+      this._waterFill = fill;
       const pct = cfg.waterTarget > 0 ? Math.min(100, (num(dayData.water) / num(cfg.waterTarget)) * 100) : 0;
       fill.style.width = `${pct.toFixed(1)}%`;
 
       const btns = habit.createDiv({ cls: 'mj-habit-btns' });
+      // 连点会并发读同一个旧值，导致写入丢失；用一条链串起来
+      this._habitChain = this._habitChain || Promise.resolve();
+      const addWater = (ml) => {
+        this._habitChain = this._habitChain
+          .then(() => this.plugin.bumpWater(ml))
+          .then((v) => this.setWater(v))
+          .catch(() => {});
+        return this._habitChain;
+      };
       for (const ml of [200, 300, 500]) {
         const b = btns.createEl('button', { cls: 'mj-habit-btn', text: `+${ml}` });
-        b.addEventListener('click', () => this.plugin.bumpWater(ml));
+        b.addEventListener('click', () => addWater(ml));
       }
       const undo = btns.createEl('button', { cls: 'mj-habit-btn is-ghost', text: '撤回' });
-      undo.addEventListener('click', () => this.plugin.bumpWater(-250));
+      undo.addEventListener('click', () => addWater(-250));
 
       const suppNames = this.plugin.supplementNames();
       if (suppNames.length) {
@@ -2771,7 +2793,21 @@ class MealDashboardView extends ItemView {
           setIcon(ci, on ? 'check' : 'plus');
           ensureIcon(ci, on ? 'check' : 'plus');
           chip.createSpan({ text: name });
-          chip.addEventListener('click', () => this.plugin.toggleSupp(name));
+          chip.addEventListener('click', () => {
+            this._habitChain = this._habitChain || Promise.resolve();
+            this._habitChain = this._habitChain
+              .then(() => this.plugin.toggleSupp(name))
+              .then((onNow) => {
+                chip.classList.toggle('is-on', !!onNow);
+                const ico = chip.querySelector('.mj-supp-ico');
+                if (ico) {
+                  ico.empty();
+                  setIcon(ico, onNow ? 'check' : 'plus');
+                  ensureIcon(ico, onNow ? 'check' : 'plus');
+                }
+              })
+              .catch(() => {});
+          });
         }
       }
     }
@@ -3627,7 +3663,7 @@ class MealJournalPlugin extends Plugin {
     const day = await readDayPayload(this.app, this, today);
     day.water = Math.max(0, Math.round(num(day.water) + num(delta)));
     await writeDay(this.app, this.settings, today, day);
-    this.refreshDashboard();
+    return day.water;
   }
 
   /** 补剂打卡：今天吃了就点一下 */
@@ -3638,7 +3674,7 @@ class MealJournalPlugin extends Plugin {
     supps[name] = !supps[name];
     day.supps = supps;
     await writeDay(this.app, this.settings, today, day);
-    this.refreshDashboard();
+    return !!supps[name];
   }
 
   supplementNames() {
