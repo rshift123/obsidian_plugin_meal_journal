@@ -27,10 +27,10 @@ const {
 } = require('obsidian');
 
 const METRIC_KEYS = [
-  { k: 'calories', label: '热量', unit: 'kcal' },
-  { k: 'carbs', label: '碳水', unit: 'g' },
-  { k: 'protein', label: '蛋白', unit: 'g' },
-  { k: 'fat', label: '脂肪', unit: 'g' },
+  { k: 'calories', label: '热量', unit: 'kcal', icon: 'flame' },
+  { k: 'carbs', label: '碳水', unit: 'g', icon: 'wheat' },
+  { k: 'protein', label: '蛋白', unit: 'g', icon: 'drumstick' },
+  { k: 'fat', label: '脂肪', unit: 'g', icon: 'droplet' },
 ];
 
 const VIEW_TYPE = 'meal-journal-dashboard';
@@ -1274,7 +1274,7 @@ class CaptureModal extends Modal {
     // 操作
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
     const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
-    cancel.addEventListener('click', () => this.close());
+    cancel.addEventListener('click', () => closeSmoothly(this));
     const ok = actions.createEl('button', { text: '保存并识别', cls: 'mj-btn mj-btn-primary' });
     this.okBtn = ok;
 
@@ -1316,7 +1316,7 @@ class CaptureModal extends Modal {
           lowTip ? 4000 : 2000
         );
         this.plugin.refreshDashboard();
-        this.close();
+        closeSmoothly(this);
       } catch (e) {
         notice.hide();
         console.error(e);
@@ -1340,6 +1340,25 @@ class CaptureModal extends Modal {
   }
 }
 
+/** 关闭弹窗时先淡出再真正关闭，避免"啪"地消失 */
+function closeSmoothly(modal) {
+  try {
+    if (!modal || !modal.modalEl) {
+      if (modal) modal.close();
+      return;
+    }
+    if (modal.modalEl.classList.contains('mj-closing')) return;
+    modal.modalEl.classList.add('mj-closing');
+    setTimeout(() => modal.close(), 150);
+  } catch (e) {
+    try {
+      modal.close();
+    } catch (err) {
+      /* ignore */
+    }
+  }
+}
+
 /**
  * 键盘弹起时 iOS 的布局视口不变，只有视觉视口（visualViewport）缩小，
  * 所以 vh 单位算出来的高度还是整屏，弹窗底部照样被键盘盖住。
@@ -1349,8 +1368,18 @@ function bindViewport(el, host) {
   const sync = () => {
     const vv = window.visualViewport;
     const h = vv && vv.height ? vv.height : window.innerHeight;
+    const offset = vv && vv.offsetTop ? vv.offsetTop : 0;
+    const kb = Math.max(0, Math.round(window.innerHeight - h - offset));
     try {
       el.style.setProperty('--mj-vh', `${Math.round(h)}px`);
+      el.style.setProperty('--mj-kb', `${kb}px`);
+      // iOS 的 position:fixed 相对布局视口，键盘不收它。给外层容器垫一段
+      // 等于键盘高度的下边距，整张弹窗就被顶到键盘上方了。
+      const container = el.parentElement;
+      if (container) {
+        if (kb > 0) container.style.paddingBottom = `${kb}px`;
+        else container.style.paddingBottom = '';
+      }
     } catch (e) {
       /* ignore */
     }
@@ -1364,6 +1393,8 @@ function bindViewport(el, host) {
       try {
         vv.removeEventListener('resize', sync);
         vv.removeEventListener('scroll', sync);
+        const container = el.parentElement;
+        if (container) container.style.paddingBottom = '';
       } catch (e) {
         /* ignore */
       }
@@ -1456,7 +1487,7 @@ class EditEntryModal extends Modal {
 
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
     const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
-    cancel.addEventListener('click', () => this.close());
+    cancel.addEventListener('click', () => closeSmoothly(this));
     this.rerunBtn = actions.createEl('button', { text: '重新识别', cls: 'mj-btn' });
     this.saveBtn = actions.createEl('button', { text: '保存', cls: 'mj-btn mj-btn-primary' });
     this.rerunBtn.addEventListener('click', () => this.commit(true));
@@ -1687,24 +1718,25 @@ class CalendarModal extends Modal {
 
     this.navEl = head.createDiv({ cls: 'mj-cal-nav' });
 
-    // 指标切换：热量 / 碳水 / 蛋白 / 脂肪
-    const mSeg = contentEl.createDiv({ cls: 'mj-seg mj-seg-metric' });
-    this.metricBtns = {};
-    for (const m of METRIC_KEYS) {
-      const b = mSeg.createEl('button', { cls: 'mj-seg-btn', text: m.label });
-      b.addEventListener('click', () => {
-        if (this.metric === m.k) return;
-        this.metric = m.k;
-        this.render(0);
-      });
-      this.metricBtns[m.k] = b;
-    }
+    // 指标选择：一个按钮，点开是带图标的列表。
+    // 以后要加「鱼油 / 维生素 D」之类的补剂，只往 METRIC_KEYS 里加一项就行。
+    this.headEl = head;
+    this.metricBtn = head.createEl('button', { cls: 'mj-metric-btn' });
+    this.metricBtn.setAttribute('aria-label', '选择统计指标');
+    this.metricBtnIco = this.metricBtn.createSpan({ cls: 'mj-metric-ico' });
+    this.metricBtnLabel = this.metricBtn.createSpan({ cls: 'mj-metric-label' });
+    const chev = this.metricBtn.createSpan({ cls: 'mj-metric-chev' });
+    setIcon(chev, 'chevron-down');
+    this.metricBtn.addEventListener('click', (ev) => {
+      ev.stopPropagation();
+      this.toggleMetricMenu();
+    });
 
     this.bodyEl = contentEl.createDiv({ cls: 'mj-cal-body' });
 
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
     const close = actions.createEl('button', { text: '关闭', cls: 'mj-btn mj-btn-primary' });
-    close.addEventListener('click', () => this.close());
+    close.addEventListener('click', () => closeSmoothly(this));
 
     this.render(0);
   }
@@ -1758,9 +1790,7 @@ class CalendarModal extends Modal {
     for (const k of Object.keys(this.segBtns || {})) {
       this.segBtns[k].toggleClass('is-active', this.mode === k);
     }
-    for (const k of Object.keys(this.metricBtns || {})) {
-      this.metricBtns[k].toggleClass('is-active', this.metric === k);
-    }
+    this.updateMetricBtn();
     this.renderNav();
 
     const view = document.createElement('div');
@@ -1794,6 +1824,60 @@ class CalendarModal extends Modal {
       body.style.height = '';
       this._clearTimer = null;
     }, 320);
+  }
+
+  updateMetricBtn() {
+    if (!this.metricBtnIco) return;
+    const m = METRIC_KEYS.find((x) => x.k === this.metric) || METRIC_KEYS[0];
+    this.metricBtnIco.empty();
+    setIcon(this.metricBtnIco, m.icon);
+    ensureIcon(this.metricBtnIco, m.icon);
+    if (this.metricBtnLabel) this.metricBtnLabel.textContent = m.label;
+  }
+
+  toggleMetricMenu() {
+    if (this.metricMenu) {
+      this.closeMetricMenu();
+      return;
+    }
+    const menu = this.headEl.createDiv({ cls: 'mj-metric-menu' });
+    for (const m of METRIC_KEYS) {
+      const item = menu.createEl('button', { cls: 'mj-metric-item' });
+      if (m.k === this.metric) item.addClass('is-active');
+      const ic = item.createSpan({ cls: 'mj-metric-item-ico' });
+      setIcon(ic, m.icon);
+      ensureIcon(ic, m.icon);
+      item.createSpan({ cls: 'mj-metric-item-label', text: m.label });
+      item.createSpan({ cls: 'mj-metric-item-unit', text: m.unit });
+      item.addEventListener('click', (ev) => {
+        ev.stopPropagation();
+        if (this.metric !== m.k) {
+          this.metric = m.k;
+          this.closeMetricMenu();
+          this.render(0);
+        } else {
+          this.closeMetricMenu();
+        }
+      });
+    }
+    this.metricMenu = menu;
+    // 点别处收起
+    this._menuOutside = (ev) => {
+      if (menu.contains(ev.target) || this.metricBtn.contains(ev.target)) return;
+      this.closeMetricMenu();
+    };
+    setTimeout(() => document.addEventListener('click', this._menuOutside), 0);
+  }
+
+  closeMetricMenu() {
+    if (this._menuOutside) {
+      document.removeEventListener('click', this._menuOutside);
+      this._menuOutside = null;
+    }
+    if (this.metricMenu && this.metricMenu.parentNode) {
+      this.metricMenu.parentNode.removeChild(this.metricMenu);
+    }
+    this.metricMenu = null;
   }
 
   renderNav() {
@@ -1900,6 +1984,8 @@ class CalendarModal extends Modal {
       const entries = await this.plugin.readDayEntries(ds);
       // 读文件期间切了月份 / 改了视图，直接丢弃，别把旧日期的内容写进新界面
       if (gen !== this._gen || !box.parentNode) return;
+      const bodyEl = this.bodyEl;
+      const h0 = bodyEl.offsetHeight;
       box.empty();
       const t = sumTotals(entries);
       const tg = this.plugin.settings.targets;
@@ -1940,6 +2026,16 @@ class CalendarModal extends Modal {
       ensureIcon(jump, 'corner-right-up');
       box.classList.add('is-clickable');
       box.title = '点击打开当天笔记';
+
+      // 详情变高时让整个弹窗平滑长高，而不是一下子跳出来
+      const h1 = bodyEl.offsetHeight;
+      bodyEl.style.height = `${h0}px`;
+      requestAnimationFrame(() => {
+        bodyEl.style.height = `${h1}px`;
+      });
+      setTimeout(() => {
+        bodyEl.style.height = '';
+      }, 300);
 
       playDetailIn(box);
     } catch (e) {
