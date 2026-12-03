@@ -2352,10 +2352,11 @@ class CalendarModal extends Modal {
       cell.addEventListener('click', () => this.showDay(ds, cell));
     }
 
-    // 统一补齐到 6 行，保证不同月份高度一致，切换时不会跳动
-    const total = this.ROWS * 7;
+    // 只补齐到当前这一行结束：多补出来的整行空白很难看。
+    // 月份之间高度不同的问题交给 .mj-cal-body 的高度过渡处理。
     const filled = lead + daysInMonth;
-    for (let i = filled; i < total; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
+    const tail = (7 - (filled % 7)) % 7;
+    for (let i = 0; i < tail; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
 
     this.detailEl = view.createDiv({ cls: 'mj-cal-detail' });
     this.detailEl.createDiv({ cls: 'mj-cal-detail-hint', text: '点某一天查看当天统计' });
