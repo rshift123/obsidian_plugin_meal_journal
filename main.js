@@ -382,7 +382,7 @@ function ensureIcon(el, name) {
  * 环形进度：SVG 描边比 conic-gradient 多一个圆线头（stroke-linecap），
  * 着色走 CSS 变量，跟随主题。pct 超过 100 时按 100 画，但文字仍显示真实值。
  */
-function buildRingSvg(pct, colorVar, cls) {
+function buildRingSvg(pct, colorVar, cls, animate) {
   const NS = 'http://www.w3.org/2000/svg';
   const r = 42;
   const c = 2 * Math.PI * r;
@@ -406,14 +406,20 @@ function buildRingSvg(pct, colorVar, cls) {
   prog.setAttribute('r', String(r));
   prog.classList.add(names.prog || 'mj-ring-prog');
   prog.style.stroke = colorVar;
-  // 先归零，下一帧再给目标值，配合 CSS 过渡得到"从 0 长到当前"的动画
-  prog.style.strokeDasharray = `0 ${c}`;
-  if (typeof requestAnimationFrame === 'function') {
-    requestAnimationFrame(() => {
-      prog.style.strokeDasharray = `${(c * p) / 100} ${c}`;
-    });
+  const target = `${(c * p) / 100} ${c}`;
+  // 只有首次挂载才播「从 0 长出来」；之后重渲染直接到位，
+  // 否则每次点饮水 +200 都会让四个环重跑一遍动画。
+  if (animate === false) {
+    prog.style.strokeDasharray = target;
   } else {
-    prog.style.strokeDasharray = `${(c * p) / 100} ${c}`;
+    prog.style.strokeDasharray = `0 ${c}`;
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => {
+        prog.style.strokeDasharray = target;
+      });
+    } else {
+      prog.style.strokeDasharray = target;
+    }
   }
 
   svg.appendChild(track);
@@ -2659,6 +2665,8 @@ class MealDashboardView extends ItemView {
 
     // 环形指标
     // 四项指标：2×2 卡片（图标 + 单位 + 大数字 + 右侧小环）
+    // 只有第一次渲染播环形动画；点饮水/补剂触发的是重渲染，不该再动
+    const animateRings = !this._ringsDone;
     const stats = root.createDiv({ cls: 'mj-stats' });
     const statDefs = [
       { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-good)', icon: 'flame' },
@@ -2703,7 +2711,7 @@ class MealDashboardView extends ItemView {
       });
 
       const wrap = bodyEl.createDiv({ cls: 'mj-ring-wrap mj-ring-sm' });
-      const svg = buildRingSvg(pct, r.color);
+      const svg = buildRingSvg(pct, r.color, null, animateRings);
       wrap.appendChild(svg);
       const pctEl = wrap.createDiv({ cls: 'mj-ring-pct', text: `${pct}%` });
       pctEl.style.color = r.color;
@@ -2767,6 +2775,8 @@ class MealDashboardView extends ItemView {
         }
       }
     }
+
+    this._ringsDone = true;
 
     // 今日餐次列表
     const listBox = root.createDiv({ cls: 'mj-meals' });
