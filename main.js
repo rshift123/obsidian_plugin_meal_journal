@@ -3265,7 +3265,9 @@ class MealJournalSettingTab extends PluginSettingTab {
       const cell = tgBox.createDiv({ cls: 'mj-target-cell' });
       cell.createSpan({ cls: 'mj-target-label', text: label });
       const input = cell.createEl('input', {
-        cls: 'mj-target-input',
+        // text-input 是 Obsidian 自己的输入框类，带上它才能吃到主题的
+        // 背景/边框/圆角/深色配色，不再需要我们自绘
+        cls: 'mj-target-input text-input',
         attr: { type: 'number', inputmode: 'numeric', min: '0' },
       });
       input.value = String((s.targets && s.targets[key]) != null ? s.targets[key] : '');

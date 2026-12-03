@@ -3073,14 +3073,19 @@ body.theme-dark .mj-note .mj-note-tip {
 
 /* 折叠组：按钮在标题行右侧，子项仍是原生 Setting，自然对齐 */
 .mj-settings .mj-group-btn {
-  min-height: 28px;
-  padding: 0 12px;
+  /* 部分主题会给 button 设 width:100%，展开按钮就被拉成一条像输入框的长条，
+     这里压回内容宽度 */
+  width: auto;
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 14px;
   border: 1px solid var(--background-modifier-border);
   border-radius: var(--mj-r-full);
   background: transparent;
   color: var(--text-muted);
   font-family: inherit;
   font-size: var(--mj-fs-caption);
+  line-height: 1;
   box-shadow: none;
   cursor: pointer;
 }
@@ -3090,22 +3095,22 @@ body.theme-dark .mj-note .mj-note-tip {
 }
 
 /* 目标值：胶囊输入，宽度由内容决定，不随容器拉长 */
+/* 四个目标做成 2×2 的小表单：标签 + 输入框 + 单位横排。
+   输入框直接用 Obsidian 的 .text-input 样式，背景/边框/圆角/深色适配全部
+   跟随主题 —— 之前自绘了 background-primary 的底，在纯黑主题下就是一整块
+   死黑的方块，而且把输入框本身盖成了透明。 */
 .mj-settings .mj-target-row {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  justify-content: flex-start;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: var(--mj-sp-2) var(--mj-sp-3);
+  width: 100%;
 }
 
 .mj-settings .mj-target-cell {
   display: flex;
-  flex: 0 0 auto;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border: 1px solid var(--background-modifier-border);
-  border-radius: var(--mj-r-sm);
-  background: var(--background-primary);
+  gap: 6px;
+  min-width: 0;
 }
 
 .mj-settings .mj-target-label {
@@ -3116,25 +3121,20 @@ body.theme-dark .mj-note .mj-note-tip {
 }
 
 .mj-settings .mj-target-input {
-  flex: 0 0 auto;
-  width: 46px;
-  padding: 0;
-  border: none;
-  background: transparent;
-  color: var(--text-normal);
-  font-family: inherit;
-  font-size: var(--mj-fs-footnote);
-  font-weight: 600;
-  line-height: 1.4;
+  flex: 1 1 0;
+  min-width: 0;
   text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
+/* 单位占固定宽度：kcal 和 g 字宽差很多，不定宽会把同列的输入框挤成不等宽 */
 .mj-settings .mj-target-unit {
   flex: 0 0 auto;
+  min-width: 2.6em;
   color: var(--text-faint);
   font-size: calc(10px * var(--mj-scale));
   line-height: 1.2;
+  text-align: left;
 }
 
 .mj-settings .mj-version {
@@ -3211,10 +3211,10 @@ body.theme-dark .mj-note .mj-note-tip {
   }
 }
 
-/* 只有够宽的时候才排四列：320px 容器里四列会把「2000」切成「20」 */
-@media (min-width: 600px) {
-  .mj-settings .mj-target-grid {
-    grid-template-columns: repeat(4, 1fr);
+/* 宽屏才排四列；窄屏四列会把「3000」切成「3」 */
+@media (min-width: 620px) {
+  .mj-settings .mj-target-row {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
 
