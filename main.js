@@ -2634,29 +2634,49 @@ class CalendarModal extends Modal {
 
     const ty = y(target).toFixed(1);
     this.trendLabelEl = view.createDiv({ cls: 'mj-trend-pick', text: '点折线上的圆点看当天数值' });
-    const dots = pts
-      .map((p, i) =>
-        p.has
-          ? `<circle class="mj-trend-hit" cx="${x(i).toFixed(1)}" cy="${y(p.v).toFixed(1)}" r="8" data-ds="${p.ds}" data-v="${round(p.v)}"></circle>`
-          : ''
-      )
-      .join('');
     const chart = view.createDiv({ cls: 'mj-trend-chart' });
-    chart.innerHTML =
-      `<svg viewBox="0 0 ${W} ${H}" class="mj-trend-svg" role="img" aria-label="${meta.label}趋势">` +
-      `<path d="${area}" class="mj-trend-area"></path>` +
-      `<line x1="${PAD}" y1="${ty}" x2="${W - PAD}" y2="${ty}" class="mj-trend-target"></line>` +
-      `<path d="${line}" class="mj-trend-line"></path>` +
-      dots +
-      `</svg>`;
+    // 逐个建 SVG 元素，不用 innerHTML。社区审核把 innerHTML 当 XSS 风险点，
+    // 即便这里的数据全是自己算出来的数字，也一律按规范来。
+    const NS = 'http://www.w3.org/2000/svg';
+    const svg = document.createElementNS(NS, 'svg');
+    svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+    svg.setAttribute('class', 'mj-trend-svg');
+    svg.setAttribute('role', 'img');
+    svg.setAttribute('aria-label', `${meta.label}趋势`);
 
-    Array.prototype.slice.call(chart.querySelectorAll('.mj-trend-hit')).forEach((el) => {
-      el.addEventListener('click', () => {
-        const ds = el.getAttribute('data-ds') || '';
-        const v = el.getAttribute('data-v') || '';
-        if (this.trendLabelEl) this.trendLabelEl.textContent = `${ds}　${v} ${meta.unit}`;
+    const addPath = (d, cls) => {
+      const el = document.createElementNS(NS, 'path');
+      el.setAttribute('d', d);
+      el.setAttribute('class', cls);
+      svg.appendChild(el);
+    };
+
+    addPath(area, 'mj-trend-area');
+
+    const tline = document.createElementNS(NS, 'line');
+    tline.setAttribute('x1', String(PAD));
+    tline.setAttribute('y1', ty);
+    tline.setAttribute('x2', String(W - PAD));
+    tline.setAttribute('y2', ty);
+    tline.setAttribute('class', 'mj-trend-target');
+    svg.appendChild(tline);
+
+    addPath(line, 'mj-trend-line');
+
+    pts.forEach((p, i) => {
+      if (!p.has) return;
+      const dot = document.createElementNS(NS, 'circle');
+      dot.setAttribute('cx', x(i).toFixed(1));
+      dot.setAttribute('cy', y(p.v).toFixed(1));
+      dot.setAttribute('r', '8');
+      dot.setAttribute('class', 'mj-trend-hit');
+      dot.addEventListener('click', () => {
+        if (this.trendLabelEl) this.trendLabelEl.textContent = `${p.ds}　${round(p.v)} ${meta.unit}`;
       });
+      svg.appendChild(dot);
     });
+
+    chart.appendChild(svg);
 
     const axis = view.createDiv({ cls: 'mj-trend-axis' });
     const first = pts[0];
