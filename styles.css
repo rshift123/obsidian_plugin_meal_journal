@@ -65,8 +65,8 @@
   font-family: var(--font-interface);
 }
 
-body.theme-dark .mj-dash,
-body.theme-dark .mj-modal {
+.theme-dark .mj-dash,
+.theme-dark .mj-modal {
   --mj-deep: #a78bfa;
 }
 
@@ -971,10 +971,10 @@ body.theme-dark .mj-modal {
 /* 手机上控件是堆在说明文字下面的，必须显式拉开距离，
    否则说明文字会紧贴输入框的上边框。同样不碰 padding。 */
 /* 手机上只保证热区够大，不再强制撑满宽度（撑满会让控件和文字错位） */
-body.is-mobile .mj-settings .setting-item-control input[type='text'],
-body.is-mobile .mj-settings .setting-item-control input[type='password'],
-body.is-mobile .mj-settings .setting-item-control input[type='number'],
-body.is-mobile .mj-settings .setting-item-control select {
+.is-mobile .mj-settings .setting-item-control input[type='text'],
+.is-mobile .mj-settings .setting-item-control input[type='password'],
+.is-mobile .mj-settings .setting-item-control input[type='number'],
+.is-mobile .mj-settings .setting-item-control select {
   min-height: 40px;
 }
 
@@ -1880,15 +1880,15 @@ body.is-mobile .mj-settings .setting-item-control select {
   background: var(--mj-f);
 }
 
-body.theme-dark .mj-note .mj-tone-c .mj-note-chip {
+.theme-dark .mj-note .mj-tone-c .mj-note-chip {
   color: #fbbf24;
 }
 
-body.theme-dark .mj-note .mj-tone-p .mj-note-chip {
+.theme-dark .mj-note .mj-tone-p .mj-note-chip {
   color: #60a5fa;
 }
 
-body.theme-dark .mj-note .mj-tone-f .mj-note-chip {
+.theme-dark .mj-note .mj-tone-f .mj-note-chip {
   color: #facc15;
 }
 
@@ -1976,7 +1976,7 @@ body.theme-dark .mj-note .mj-tone-f .mj-note-chip {
   font-variant-numeric: tabular-nums;
 }
 
-body.theme-dark .mj-note .mj-note-kcal-pill {
+.theme-dark .mj-note .mj-note-kcal-pill {
   color: #34d399;
 }
 
@@ -2109,15 +2109,15 @@ body.theme-dark .mj-note .mj-note-kcal-pill {
   background: rgba(234, 179, 8, 0.18);
 }
 
-body.theme-dark .mj-note .mj-tone-c.mj-note-pill {
+.theme-dark .mj-note .mj-tone-c.mj-note-pill {
   color: #fbbf24;
 }
 
-body.theme-dark .mj-note .mj-tone-p.mj-note-pill {
+.theme-dark .mj-note .mj-tone-p.mj-note-pill {
   color: #60a5fa;
 }
 
-body.theme-dark .mj-note .mj-tone-f.mj-note-pill {
+.theme-dark .mj-note .mj-tone-f.mj-note-pill {
   color: #facc15;
 }
 
@@ -2134,7 +2134,7 @@ body.theme-dark .mj-note .mj-tone-f.mj-note-pill {
   line-height: 1.5;
 }
 
-body.theme-dark .mj-note .mj-note-tip {
+.theme-dark .mj-note .mj-note-tip {
   color: #fbbf24;
 }
 
@@ -3252,7 +3252,7 @@ body.theme-dark .mj-note .mj-note-tip {
    以上」那块区域，sheet 贴它的底，于是永远在键盘上方，不再需要猜键盘高度。
 */
 
-body.is-mobile .modal-container.mj-vv-host {
+.is-mobile .modal-container.mj-vv-host {
   position: fixed;
   top: var(--mj-vtop, 0px);
   left: 0;
@@ -3269,7 +3269,7 @@ body.is-mobile .modal-container.mj-vv-host {
   overflow: hidden;
 }
 
-body.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture {
+.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture {
   width: 100%;
   max-width: 100%;
   /* 从顶部留 20px 开始，高度占满剩余空间：输入区固定在屏幕上半部 */
@@ -3287,16 +3287,16 @@ body.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture {
 }
 
 /* 手指按住时必须关掉过渡，否则元素会拖在手指后面，像隔着糖浆 */
-body.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture.is-dragging {
+.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture.is-dragging {
   transition: none;
 }
 
 /* 甩下去关闭：比回弹快，别让用户等 */
-body.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture.is-sheet-closing {
+.is-mobile .modal-container.mj-vv-host .mj-modal-shell.mj-capture.is-sheet-closing {
   transition-duration: 220ms;
 }
 
-body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
+.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
   flex: 1 1 auto;
   min-height: 0;
   max-height: none;
@@ -3312,7 +3312,7 @@ body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
   display: none;
 }
 
-body.is-mobile .mj-sheet-grip {
+.is-mobile .mj-sheet-grip {
   position: relative;
   flex: 0 0 auto;
   display: flex;
@@ -3328,7 +3328,7 @@ body.is-mobile .mj-sheet-grip {
 }
 
 /* 视觉只有 4px，热区上下各扩 14px，总高 46px（44px 触控标准） */
-body.is-mobile .mj-sheet-grip::after {
+.is-mobile .mj-sheet-grip::after {
   content: '';
   position: absolute;
   top: -14px;
@@ -3337,7 +3337,7 @@ body.is-mobile .mj-sheet-grip::after {
   right: 0;
 }
 
-body.is-mobile .mj-sheet-grip-bar {
+.is-mobile .mj-sheet-grip-bar {
   width: 38px;
   height: 4px;
   border-radius: 999px;
@@ -3364,7 +3364,7 @@ body.is-mobile .mj-sheet-grip-bar {
 }
 
 /* sheet 内只允许纵向滚动，横向一律裁掉 */
-body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
+.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
   overflow-x: hidden;
 }
 
@@ -3426,29 +3426,29 @@ body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
    键盘只盖住屏幕下半部分，输入框位置越靠上越安全。这里把标题到
    输入框之间的空白压掉一些，给矮屏留余地。
 */
-body.is-mobile .mj-modal-container .mj-capture .mj-modal > h2:first-child,
-body.is-mobile .modal-container .mj-capture .mj-modal > h2:first-child {
+.is-mobile .mj-modal-container .mj-capture .mj-modal > h2:first-child,
+.is-mobile .modal-container .mj-capture .mj-modal > h2:first-child {
   margin-bottom: var(--mj-sp-3);
 }
 
-body.is-mobile .modal-container .mj-capture .mj-caption-wrap:first-of-type {
+.is-mobile .modal-container .mj-capture .mj-caption-wrap:first-of-type {
   margin-top: 0;
 }
 
 /* 录入/编辑弹窗里把输入区之间的间距压紧，减少聚焦时需要的滚动量 */
-body.is-mobile .modal-container .mj-capture .mj-caption-wrap {
+.is-mobile .modal-container .mj-capture .mj-caption-wrap {
   margin-top: var(--mj-sp-2);
 }
 
-body.is-mobile .modal-container .mj-capture .mj-caption {
+.is-mobile .modal-container .mj-capture .mj-caption {
   margin-top: var(--mj-sp-2);
 }
 
-body.is-mobile .modal-container .mj-capture .mj-num-grid {
+.is-mobile .modal-container .mj-capture .mj-num-grid {
   margin-bottom: 0;
 }
 
 /* 内容区底部留出键盘的高度，让底部按钮能被滚进可视区 */
-body.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
+.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
   padding-bottom: calc(40vh + var(--mj-sp-5));
 }

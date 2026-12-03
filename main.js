@@ -3624,23 +3624,23 @@ class MealJournalPlugin extends Plugin {
       ribbonEl.createEl('span', { cls: 'mj-ribbon-glyph', text: '🍴' });
     }
 
-    this.addCommand({ id: 'mj-capture', name: '记一餐（拍照/选图）', callback: () => this.openCapture() });
+    this.addCommand({ id: 'capture', name: '记一餐（拍照/选图）', callback: () => this.openCapture() });
     this.addCommand({
-      id: 'mj-capture-breakfast',
+      id: 'capture-breakfast',
       name: '记早餐',
       callback: () => this.openCapture('早餐'),
     });
-    this.addCommand({ id: 'mj-capture-lunch', name: '记午餐', callback: () => this.openCapture('午餐') });
-    this.addCommand({ id: 'mj-capture-dinner', name: '记晚餐', callback: () => this.openCapture('晚餐') });
-    this.addCommand({ id: 'mj-dashboard', name: '打开饮食面板', callback: () => this.activateView() });
-    this.addCommand({ id: 'mj-calendar', name: '打开统计日历', callback: () => this.openCalendar() });
+    this.addCommand({ id: 'capture-lunch', name: '记午餐', callback: () => this.openCapture('午餐') });
+    this.addCommand({ id: 'capture-dinner', name: '记晚餐', callback: () => this.openCapture('晚餐') });
+    this.addCommand({ id: 'dashboard', name: '打开饮食面板', callback: () => this.activateView() });
+    this.addCommand({ id: 'calendar', name: '打开统计日历', callback: () => this.openCalendar() });
     this.addCommand({
-      id: 'mj-rebuild-notes',
+      id: 'rebuild-notes',
       name: '重建全部笔记卡片（升级旧格式）',
       callback: () => this.rebuildAllNotes(),
     });
     this.addCommand({
-      id: 'mj-undo-last',
+      id: 'undo-last',
       name: '删除今日最后一餐',
       callback: async () => {
         const today = moment().format('YYYY-MM-DD');
@@ -3653,7 +3653,7 @@ class MealJournalPlugin extends Plugin {
         await this.askDelete(today, last);
       },
     });
-    this.addCommand({ id: 'mj-pull', name: '从云端收件箱拉取', callback: () => this.pullInbox(true) });
+    this.addCommand({ id: 'pull-inbox', name: '从云端收件箱拉取', callback: () => this.pullInbox(true) });
 
     this.addSettingTab(new MealJournalSettingTab(this.app, this));
 
@@ -3677,6 +3677,12 @@ class MealJournalPlugin extends Plugin {
 
   onunload() {
     if (this.pollTimer) window.clearInterval(this.pollTimer);
+    // 卸载插件时把侧栏视图一并移除，否则会留下一个空白面板
+    try {
+      this.app.workspace.detachLeavesOfType(VIEW_TYPE);
+    } catch (e) {
+      /* ignore */
+    }
   }
 
   async loadSettings() {
