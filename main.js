@@ -2917,12 +2917,31 @@ class MealJournalSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     applyScale(containerEl, s);
 
-    /** 折叠抽屉：低频参数收进去，别让新手一进来就看一堆技术项 */
-    const drawer = (title, open) => {
-      const d = containerEl.createEl('details', { cls: 'mj-details' });
-      if (open) d.setAttribute('open', '');
-      d.createEl('summary', { cls: 'mj-details-summary', text: title });
-      return d.createDiv({ cls: 'mj-details-body' });
+    /**
+     * 折叠组：标题行本身就是一条原生 Setting，按钮在右侧，
+     * 展开后的子项仍旧是原生 Setting —— 这样主题的卡片样式、字号、对齐全部沿用，
+     * 不用自己画网格（自己画就会飘到卡片外面去）。
+     */
+    const group = (title, desc, open, build) => {
+      const head = new Setting(containerEl).setName(title);
+      if (desc) head.setDesc(desc);
+      const body = containerEl.createDiv({ cls: 'mj-group-body' });
+      let shown = !!open;
+      const paint = () => {
+        body.empty();
+        body.toggleClass('is-hidden', !shown);
+        if (shown) build(body);
+        head.setDesc(desc ? desc : '');
+        btn.textContent = shown ? '收起' : '展开';
+      };
+      const btn = head.controlEl.createEl('button', { cls: 'mj-group-btn' });
+      btn.addEventListener('click', () => {
+        shown = !shown;
+        paint();
+      });
+      if (shown) build(body);
+      btn.textContent = shown ? '收起' : '展开';
+      return body;
     };
 
     /* ================= 1. AI 识别 ================= */
@@ -2947,7 +2966,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('API Key')
-      .setDesc('只保存在本机 data.json，不会外传。粘贴时的首尾空格会自动去掉。')
+      .setDesc('只保存在本机 data.json，粘贴时的首尾空格会自动去掉。')
       .addText((t) => {
         t.setPlaceholder('sk-...')
           .setValue(s.apiKey)
@@ -2960,7 +2979,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('模型')
-      .setDesc('必须支持图像输入（vision）。点「获取模型」可从服务商拉当前可用列表，也可以直接手填。')
+      .setDesc('必须支持图像输入。可点「获取模型」拉取服务商的可用列表。')
       .addText((t) => {
         t.setPlaceholder('qwen-vl-max-latest')
           .setValue(s.model)
@@ -2989,11 +3008,6 @@ class MealJournalSettingTab extends PluginSettingTab {
             } else {
               this.plugin.modelCache = ids;
               this.renderModelPicker(this._modelPickerEl, s, true);
-              try {
-                this._modelPickerEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-              } catch (err) {
-                /* 老版本不支持平滑滚动，忽略 */
-              }
               say(`拿到 ${ids.length} 个模型，下面选一个`, 'var(--color-green)');
             }
           } catch (e) {
@@ -3006,11 +3020,9 @@ class MealJournalSettingTab extends PluginSettingTab {
       });
 
     containerEl.createEl('datalist', { attr: { id: 'mj-model-options' } });
-    containerEl.createEl('p', { cls: 'setting-item-description mj-model-status', text: '' });
-
-    // 占位容器：拿到模型后就地填充，不重渲染整页（否则会跳回顶部）
     this._modelPickerEl = containerEl.createDiv({ cls: 'mj-model-picker' });
     this.renderModelPicker(this._modelPickerEl, s, false);
+    containerEl.createEl('p', { cls: 'setting-item-description mj-model-status', text: '' });
 
     new Setting(containerEl)
       .setName('测试连接')
@@ -3058,7 +3070,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('个人食物字典')
-      .setDesc('填一篇笔记的路径（如 MealLog/FoodDict.md）。每次识别前自动读取并拼进提示词，比在文本框里写长提示更好维护。')
+      .setDesc('填一篇笔记路径（如 MealLog/FoodDict.md）。每次识别前自动读取并拼进提示词。')
       .addText((t) =>
         t
           .setPlaceholder('MealLog/FoodDict.md')
@@ -3069,89 +3081,94 @@ class MealJournalSettingTab extends PluginSettingTab {
           })
       );
 
-    /* ---------- 折叠：高级识别参数 ---------- */
-    const adv = drawer('高级识别参数', false);
+    group('高级识别参数', '接口地址、图片精度等，一般不用动。', false, (box) => {
+      new Setting(box)
+        .setName('接口地址')
+        .setDesc('OpenAI 兼容格式的 base URL，选了预设就不需要改。')
+        .addText((t) =>
+          t
+            .setPlaceholder('https://.../v1')
+            .setValue(s.apiBase)
+            .onChange(async (v) => {
+              s.apiBase = v.trim() || DEFAULT_SETTINGS.apiBase;
+              await this.plugin.saveSettings();
+            })
+        );
 
-    new Setting(adv)
-      .setName('接口地址')
-      .setDesc('OpenAI 兼容格式的 base URL，一般选了预设就不用动。')
-      .addText((t) =>
-        t
-          .setPlaceholder('https://.../v1')
-          .setValue(s.apiBase)
-          .onChange(async (v) => {
-            s.apiBase = v.trim() || DEFAULT_SETTINGS.apiBase;
+      new Setting(box)
+        .setName('图片精度')
+        .setDesc('auto 省事；low 更省钱；high 更准但更贵。')
+        .addDropdown((dd) =>
+          dd
+            .addOptions({ low: 'low（省）', auto: 'auto（默认）', high: 'high（准）' })
+            .setValue(s.imageDetail || 'auto')
+            .onChange(async (v) => {
+              s.imageDetail = v;
+              await this.plugin.saveSettings();
+            })
+        );
+
+      new Setting(box)
+        .setName('JSON 模式')
+        .setDesc('部分第三方接口不支持 response_format，报错就关掉。')
+        .addToggle((t) =>
+          t.setValue(s.useJsonMode).onChange(async (v) => {
+            s.useJsonMode = v;
             await this.plugin.saveSettings();
           })
-      );
+        );
 
-    new Setting(adv)
-      .setName('图片精度')
-      .setDesc('auto 最省事；low 更省钱但小字看不清；high 更准但更贵。')
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ low: 'low（省）', auto: 'auto（默认）', high: 'high（准）' })
-          .setValue(s.imageDetail || 'auto')
-          .onChange(async (v) => {
-            s.imageDetail = v;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(adv)
-      .setName('JSON 模式')
-      .setDesc('部分第三方兼容接口不支持 response_format，报错就关掉。')
-      .addToggle((t) =>
-        t.setValue(s.useJsonMode).onChange(async (v) => {
-          s.useJsonMode = v;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(adv)
-      .setName('追加提示词')
-      .setDesc('例如「我是减脂期，油脂按少油估算」。有食物字典时可以用字典代替。')
-      .addTextArea((t) =>
-        t
-          .setPlaceholder('可留空')
-          .setValue(s.extraPrompt)
-          .onChange(async (v) => {
-            s.extraPrompt = v;
-            await this.plugin.saveSettings();
-          })
-      );
+      new Setting(box)
+        .setName('追加提示词')
+        .setDesc('例如「我是减脂期，油脂按少油估算」。')
+        .addTextArea((t) =>
+          t
+            .setPlaceholder('可留空')
+            .setValue(s.extraPrompt)
+            .onChange(async (v) => {
+              s.extraPrompt = v;
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     /* ================= 2. 每日目标与追踪 ================= */
     containerEl.createEl('h3', { text: '每日目标与追踪' });
 
-    const grid = containerEl.createDiv({ cls: 'mj-target-grid' });
+    const tgRow = new Setting(containerEl)
+      .setName('每日目标')
+      .setDesc('用于面板进度环与统计的分级。');
+    tgRow.settingEl.addClass('mj-setting-block');
+    const tgBox = tgRow.controlEl.createDiv({ cls: 'mj-target-row' });
     for (const [key, label, unit] of [
       ['calories', '热量', 'kcal'],
       ['carbs', '碳水', 'g'],
       ['protein', '蛋白', 'g'],
       ['fat', '脂肪', 'g'],
     ]) {
-      const cell = grid.createDiv({ cls: 'mj-target-cell' });
-      cell.createDiv({ cls: 'mj-target-label', text: label });
-      const input = cell.createEl('input', { cls: 'mj-target-input', attr: { type: 'number', inputmode: 'numeric', min: '0' } });
+      const cell = tgBox.createDiv({ cls: 'mj-target-cell' });
+      cell.createSpan({ cls: 'mj-target-label', text: label });
+      const input = cell.createEl('input', {
+        cls: 'mj-target-input',
+        attr: { type: 'number', inputmode: 'numeric', min: '0' },
+      });
       input.value = String((s.targets && s.targets[key]) != null ? s.targets[key] : '');
       input.addEventListener('change', async () => {
         s.targets = Object.assign({}, s.targets, { [key]: Math.max(0, Number(input.value) || 0) });
         await this.plugin.saveSettings();
         this.plugin.refreshDashboard();
       });
-      cell.createDiv({ cls: 'mj-target-unit', text: unit });
+      cell.createSpan({ cls: 'mj-target-unit', text: unit });
     }
 
     new Setting(containerEl)
       .setName('进阶营养层')
-      .setDesc('让 AI 额外估算膳食纤维、糖、钠、饱和脂肪、反式脂肪。会多花一点输出 token。')
+      .setDesc('额外估算膳食纤维、糖、钠、饱和脂肪、反式脂肪。会多花一点输出 token。')
       .addToggle((t) =>
         t.setValue(!!s.advancedNutrients).onChange(async (v) => {
           s.advancedNutrients = v;
           await this.plugin.saveSettings();
           this.plugin.refreshDashboard();
-          this.display();
         })
       );
 
@@ -3194,25 +3211,22 @@ class MealJournalSettingTab extends PluginSettingTab {
         );
     }
 
-    /* ---------- 常用模板：可删除 ---------- */
     const tpls = s.templates || [];
     new Setting(containerEl)
       .setName('常用模板')
-      .setDesc(tpls.length ? `已存 ${tpls.length} 个，用不到的可以删掉。` : '在编辑某一餐时点「存为常用模板」。');
+      .setDesc(tpls.length ? `已存 ${tpls.length} 个。` : '在编辑某一餐时点「存为常用模板」。');
 
-    if (tpls.length) {
-      const list = containerEl.createDiv({ cls: 'mj-tpl-list' });
-      for (const t of tpls) {
-        const row = list.createDiv({ cls: 'mj-tpl-item' });
-        row.createSpan({ cls: 'mj-tpl-name', text: t.name });
-        row.createSpan({ cls: 'mj-tpl-meta', text: `${round(sumTotals(t.items || []).calories)} kcal` });
-        const del = row.createEl('button', { cls: 'mj-tpl-del', text: '删除' });
-        del.addEventListener('click', async () => {
-          s.templates = (s.templates || []).filter((x) => x.id !== t.id);
-          await this.plugin.saveSettings();
-          this.display();
-        });
-      }
+    for (const t of tpls) {
+      new Setting(containerEl)
+        .setName(t.name)
+        .setDesc(`${round(sumTotals(t.items || []).calories)} kcal · ${(t.items || []).length} 样`)
+        .addButton((b) =>
+          b.setButtonText('删除').onClick(async () => {
+            s.templates = (s.templates || []).filter((x) => x.id !== t.id);
+            await this.plugin.saveSettings();
+            this.display();
+          })
+        );
     }
 
     /* ================= 3. 存储与外观 ================= */
@@ -3245,10 +3259,10 @@ class MealJournalSettingTab extends PluginSettingTab {
     if (s.saveImages) {
       new Setting(containerEl)
         .setName('图片存放位置')
-        .setDesc('默认跟随 Obsidian 的「附件默认位置」，不另建文件夹。')
+        .setDesc('默认跟随 Obsidian 的「附件默认位置」。')
         .addDropdown((dd) =>
           dd
-            .addOptions({ attachment: '跟随 Obsidian 附件设置（推荐）', custom: '指定下面这个文件夹' })
+            .addOptions({ attachment: '跟随附件设置', custom: '指定文件夹' })
             .setValue(s.imageMode || 'attachment')
             .onChange(async (v) => {
               s.imageMode = v;
@@ -3260,7 +3274,7 @@ class MealJournalSettingTab extends PluginSettingTab {
       if ((s.imageMode || 'attachment') === 'custom') {
         new Setting(containerEl)
           .setName('图片文件夹')
-          .setDesc('仅在「指定文件夹」模式下生效，不存在会自动创建。')
+          .setDesc('不存在会自动创建。')
           .addText((t) =>
             t
               .setPlaceholder('MealLog/_images')
@@ -3275,7 +3289,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName('界面字号')
-      .setDesc('同时放大面板与弹窗里的文字和图标。')
+      .setDesc('放大面板与弹窗里的文字和图标。')
       .addDropdown((dd) =>
         dd
           .addOptions({ '0.9': '小', '1': '标准', '1.12': '大', '1.25': '特大' })
@@ -3288,83 +3302,83 @@ class MealJournalSettingTab extends PluginSettingTab {
           })
       );
 
-    /* ---------- 折叠：存储与数据高级选项 ---------- */
-    const st = drawer('存储与数据高级选项', false);
-
-    new Setting(st)
-      .setName('写入笔记属性')
-      .setDesc('把日期和四项总计写进 frontmatter（笔记顶部的属性面板）。关掉更清爽，但 Dataview 就没法按属性查了。')
-      .addToggle((t) =>
-        t.setValue(!!s.writeFrontmatter).onChange(async (v) => {
-          s.writeFrontmatter = v;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(st)
-      .setName('一周从哪天开始')
-      .setDesc('只影响面板柱状图与月历的排布，不影响记录。')
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ sunday: '周日', monday: '周一' })
-          .setValue(s.weekStart || 'sunday')
-          .onChange(async (v) => {
-            s.weekStart = v;
+    group('存储与数据高级选项', 'frontmatter 与一周起始日。', false, (box) => {
+      new Setting(box)
+        .setName('写入笔记属性')
+        .setDesc('把总计写进 frontmatter（笔记顶部属性面板）。关掉更清爽，但 Dataview 就查不了。')
+        .addToggle((t) =>
+          t.setValue(!!s.writeFrontmatter).onChange(async (v) => {
+            s.writeFrontmatter = v;
             await this.plugin.saveSettings();
-            this.plugin.refreshDashboard();
           })
-      );
+        );
+
+      new Setting(box)
+        .setName('一周从哪天开始')
+        .setDesc('只影响柱状图与月历排布。')
+        .addDropdown((dd) =>
+          dd
+            .addOptions({ sunday: '周日', monday: '周一' })
+            .setValue(s.weekStart || 'sunday')
+            .onChange(async (v) => {
+              s.weekStart = v;
+              await this.plugin.saveSettings();
+              this.plugin.refreshDashboard();
+            })
+        );
+    });
 
     /* ================= 4. 云端收件箱 ================= */
     containerEl.createEl('h3', { text: '云端收件箱（可选）' });
-    const ry = drawer('微信 / QQ 中转收件箱', !!s.relayUrl);
 
-    new Setting(ry)
-      .setName('中转地址')
-      .setDesc('自己部署的 relay 服务地址，不用就留空。')
-      .addText((t) =>
-        t
-          .setPlaceholder('https://your-relay.vercel.app')
-          .setValue(s.relayUrl || '')
-          .onChange(async (v) => {
-            s.relayUrl = v.trim();
+    group('微信 / QQ 中转收件箱', s.relayUrl ? '已配置。' : '不用就保持收起。', !!s.relayUrl, (box) => {
+      new Setting(box)
+        .setName('中转地址')
+        .setDesc('自己部署的 relay 服务地址。')
+        .addText((t) =>
+          t
+            .setPlaceholder('https://your-relay.vercel.app')
+            .setValue(s.relayUrl || '')
+            .onChange(async (v) => {
+              s.relayUrl = v.trim();
+              await this.plugin.saveSettings();
+            })
+        );
+
+      new Setting(box)
+        .setName('令牌')
+        .setDesc('relay 的访问令牌。')
+        .addText((t) => {
+          t.setValue(s.relayToken || '').onChange(async (v) => {
+            s.relayToken = v.trim();
             await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(ry)
-      .setName('令牌')
-      .setDesc('relay 的访问令牌。')
-      .addText((t) => {
-        t.setValue(s.relayToken || '').onChange(async (v) => {
-          s.relayToken = v.trim();
-          await this.plugin.saveSettings();
+          });
+          t.inputEl.setAttribute('type', 'password');
         });
-        t.inputEl.setAttribute('type', 'password');
-      });
 
-    new Setting(ry)
-      .setName('轮询间隔')
-      .setDesc('打开 Obsidian 时每多少分钟拉一次。')
-      .addText((t) =>
-        t.setValue(String(s.pollMinutes || 5)).onChange(async (v) => {
-          s.pollMinutes = Math.max(1, Number(v) || 5);
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(ry)
-      .setName('消息过滤强度')
-      .setDesc('严格：看不出是一餐就不写；宽松：有食物就记。')
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ strict: '严格', loose: '宽松' })
-          .setValue(s.filterMode || 'strict')
-          .onChange(async (v) => {
-            s.filterMode = v;
+      new Setting(box)
+        .setName('轮询间隔')
+        .setDesc('每多少分钟拉一次。')
+        .addText((t) =>
+          t.setValue(String(s.pollMinutes || 5)).onChange(async (v) => {
+            s.pollMinutes = Math.max(1, Number(v) || 5);
             await this.plugin.saveSettings();
           })
-      );
+        );
+
+      new Setting(box)
+        .setName('消息过滤强度')
+        .setDesc('严格：看不出是一餐就不写。')
+        .addDropdown((dd) =>
+          dd
+            .addOptions({ strict: '严格', loose: '宽松' })
+            .setValue(s.filterMode || 'strict')
+            .onChange(async (v) => {
+              s.filterMode = v;
+              await this.plugin.saveSettings();
+            })
+        );
+    });
 
     containerEl.createEl('p', {
       cls: 'mj-version',

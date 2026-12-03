@@ -957,29 +957,10 @@ body.theme-dark .mj-modal {
    主题会把设置项渲染成卡片，左右内边距由主题提供；
    一旦写 padding: X 0 或 padding-left，就会把卡片的左右留白抹掉，
    文字和输入框直接贴到卡片边框上。垂直间距改用相邻兄弟选择器给。 */
+/* 字号、间距、卡片边框全部交还给主题，插件只补必要的东西，
+   否则社区主题（Minimal / Things 这类）里会对不齐 */
 .mj-settings .setting-item {
   border-top: none;
-}
-
-.mj-settings .setting-item + .setting-item {
-  margin-top: var(--mj-sp-4);
-}
-
-.mj-settings h2 + .setting-item,
-.mj-settings .setting-item-description + .setting-item {
-  margin-top: var(--mj-sp-2);
-}
-
-.mj-settings .setting-item-name {
-  font-size: var(--mj-fs-subhead);
-  font-weight: 400;
-  line-height: 1.4;
-}
-
-.mj-settings .setting-item-description {
-  margin-top: var(--mj-sp-1);
-  font-size: var(--mj-fs-footnote);
-  line-height: 1.55;
 }
 
 .mj-settings .setting-item-control {
@@ -989,34 +970,12 @@ body.theme-dark .mj-modal {
 
 /* 手机上控件是堆在说明文字下面的，必须显式拉开距离，
    否则说明文字会紧贴输入框的上边框。同样不碰 padding。 */
-body.is-mobile .mj-settings .setting-item {
-  margin-bottom: var(--mj-sp-3);
-}
-
+/* 手机上只保证热区够大，不再强制撑满宽度（撑满会让控件和文字错位） */
 body.is-mobile .mj-settings .setting-item-control input[type='text'],
 body.is-mobile .mj-settings .setting-item-control input[type='password'],
 body.is-mobile .mj-settings .setting-item-control input[type='number'],
 body.is-mobile .mj-settings .setting-item-control select {
-  min-height: 44px;
-}
-
-body.is-mobile .mj-settings .setting-item-control {
-  width: 100%;
-  margin-top: var(--mj-sp-3);
-  justify-content: stretch;
-}
-
-body.is-mobile .mj-settings .setting-item-control input[type='text'],
-body.is-mobile .mj-settings .setting-item-control input[type='password'],
-body.is-mobile .mj-settings .setting-item-control input[type='number'],
-body.is-mobile .mj-settings .setting-item-control select,
-body.is-mobile .mj-settings .setting-item-control .dropdown {
-  width: 100%;
-}
-
-body.is-mobile .mj-settings .setting-item-control button {
-  flex: 1 1 auto;
-  min-height: 44px;
+  min-height: 40px;
 }
 
 .mj-settings .mj-test-status {
@@ -3112,133 +3071,70 @@ body.theme-dark .mj-note .mj-note-tip {
    设置页：折叠抽屉 / 目标网格 / 模板列表
    ================================================================== */
 
-.mj-settings .mj-details {
-  margin: var(--mj-sp-2) 0;
-  border-radius: var(--mj-r-md);
-}
-
-.mj-settings .mj-details-summary {
-  padding: var(--mj-sp-2) var(--mj-sp-3);
+/* 折叠组：按钮在标题行右侧，子项仍是原生 Setting，自然对齐 */
+.mj-settings .mj-group-btn {
+  min-height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
   color: var(--text-muted);
-  font-size: var(--mj-fs-footnote);
-  font-weight: 600;
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
   cursor: pointer;
-  list-style: none;
 }
 
-.mj-settings .mj-details-summary::-webkit-details-marker {
+.mj-settings .mj-group-body.is-hidden {
   display: none;
 }
 
-.mj-settings .mj-details-summary::before {
-  content: '▸';
-  display: inline-block;
-  margin-right: 6px;
-  transition: transform var(--mj-dur-out) var(--mj-ease-out);
+/* 目标值：胶囊输入，宽度由内容决定，不随容器拉长 */
+.mj-settings .mj-target-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  justify-content: flex-start;
 }
 
-.mj-settings .mj-details[open] .mj-details-summary::before {
-  transform: rotate(90deg);
-}
-
-.mj-settings .mj-details-body {
-  padding-left: var(--mj-sp-3);
-}
-
-.mj-settings .mj-target-grid {
-  display: grid;
-  grid-template-columns: repeat(2, 1fr);
-  gap: var(--mj-sp-2);
-  margin: var(--mj-sp-2) 0 var(--mj-sp-4);
-}
-
-/* 两行布局：标签在上，数字和单位在下。
-   这样无论容器多窄，数字都不会被标签和单位挤成一位数。 */
 .mj-settings .mj-target-cell {
-  display: grid;
-  grid-template-areas:
-    'label label'
-    'input unit';
-  grid-template-columns: 1fr auto;
-  gap: 2px var(--mj-sp-1);
-  padding: var(--mj-sp-2);
-  border-radius: var(--mj-r-md);
-  background: var(--background-secondary);
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px;
+  border: 1px solid var(--background-modifier-border);
+  border-radius: var(--mj-r-sm);
+  background: var(--background-primary);
 }
 
 .mj-settings .mj-target-label {
-  grid-area: label;
+  flex: 0 0 auto;
   color: var(--text-muted);
   font-size: var(--mj-fs-caption);
   line-height: 1.2;
 }
 
 .mj-settings .mj-target-input {
-  grid-area: input;
-  width: 100%;
-  min-width: 0;
+  flex: 0 0 auto;
+  width: 46px;
   padding: 0;
   border: none;
   background: transparent;
   color: var(--text-normal);
   font-family: inherit;
-  font-size: 16px;
+  font-size: var(--mj-fs-footnote);
   font-weight: 600;
-  line-height: 1.3;
-  text-align: left;
+  line-height: 1.4;
+  text-align: right;
   font-variant-numeric: tabular-nums;
 }
 
 .mj-settings .mj-target-unit {
-  grid-area: unit;
-  align-self: end;
-  color: var(--text-faint);
-  font-size: var(--mj-fs-caption);
-  line-height: 1.3;
-}
-
-.mj-settings .mj-tpl-list {
-  margin: 0 0 var(--mj-sp-4);
-  border-radius: var(--mj-r-md);
-  background: var(--background-secondary);
-  overflow: hidden;
-}
-
-.mj-settings .mj-tpl-item {
-  display: flex;
-  align-items: center;
-  gap: var(--mj-sp-2);
-  padding: var(--mj-sp-2) var(--mj-sp-3);
-}
-
-.mj-settings .mj-tpl-name {
-  flex: 1 1 auto;
-  overflow: hidden;
-  color: var(--text-normal);
-  font-size: var(--mj-fs-footnote);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mj-settings .mj-tpl-meta {
   flex: 0 0 auto;
   color: var(--text-faint);
-  font-size: var(--mj-fs-caption);
-  font-variant-numeric: tabular-nums;
-}
-
-.mj-settings .mj-tpl-del {
-  flex: 0 0 auto;
-  min-height: 28px;
-  padding: 0 10px;
-  border: none;
-  border-radius: var(--mj-r-sm);
-  background: transparent;
-  color: var(--color-red);
-  font-family: inherit;
-  font-size: var(--mj-fs-caption);
-  box-shadow: none;
-  cursor: pointer;
+  font-size: calc(10px * var(--mj-scale));
+  line-height: 1.2;
 }
 
 .mj-settings .mj-version {
@@ -3335,4 +3231,15 @@ body.theme-dark .mj-note .mj-note-tip {
 .mj-modal .mj-num-input {
   -moz-appearance: textfield;
   appearance: textfield;
+}
+
+/* 目标值独占一行：名称在上、胶囊在下，桌面和手机都不会互相挤 */
+.mj-settings .mj-setting-block {
+  display: block;
+}
+
+.mj-settings .mj-setting-block .setting-item-control {
+  justify-content: flex-start;
+  width: 100%;
+  margin-top: var(--mj-sp-2);
 }
