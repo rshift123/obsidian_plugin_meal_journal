@@ -26,6 +26,13 @@ const {
   MarkdownRenderChild,
 } = require('obsidian');
 
+const METRIC_KEYS = [
+  { k: 'calories', label: '热量', unit: 'kcal' },
+  { k: 'carbs', label: '碳水', unit: 'g' },
+  { k: 'protein', label: '蛋白', unit: 'g' },
+  { k: 'fat', label: '脂肪', unit: 'g' },
+];
+
 const VIEW_TYPE = 'meal-journal-dashboard';
 const MJ_START = '<!-- MJ:MANAGED:START -->';
 const MJ_END = '<!-- MJ:MANAGED:END -->';
@@ -109,6 +116,10 @@ const SYSTEM_PROMPT = `你是一位严谨的营养师，用《中国食物成分
 
 份量判断：
 - 有餐具、手掌、硬币作参照时按参照换算。
+- 如果说明是**多人份**（「两个人的量」「一起吃」「分享装」等）：
+  · 按「一个人实际吃掉的那一份」估算，不要按整桌总量；
+  · items 里的数量和份量也按一个人的份额描述；
+  · note 里注明分摊方式，例如「按 2 人各半计」。
 - 看不清份量时给出中等估计，并把 confidence 标为 low。
 - 中式菜按常见家常做法估，注意烹调油（一盘炒菜通常 8–15g 油）。
 
@@ -1094,6 +1105,7 @@ class CaptureModal extends Modal {
     contentEl.empty();
     applyScale(contentEl, this.plugin.settings);
     contentEl.addClass('mj-modal');
+    const syncVH = bindViewport(modalEl, this);
 
     contentEl.createEl('h2', { text: '记录这一餐' });
 
@@ -1247,13 +1259,15 @@ class CaptureModal extends Modal {
     capDone.addEventListener('click', () => cap.blur());
     cap.addEventListener('focus', () => {
       capWrap.addClass('is-focused');
+      // 等键盘动画结束、视口稳定后再滚，否则滚完位置又变了
       setTimeout(() => {
+        syncVH();
         try {
           cap.scrollIntoView({ behavior: 'smooth', block: 'center' });
         } catch (e) {
           /* ignore */
         }
-      }, 320);
+      }, 360);
     });
     cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
@@ -1321,8 +1335,41 @@ class CaptureModal extends Modal {
 
   onClose() {
     if (this.pasteHandler) document.removeEventListener('paste', this.pasteHandler);
+    if (this._vpCleanup) this._vpCleanup();
     this.contentEl.empty();
   }
+}
+
+/**
+ * 键盘弹起时 iOS 的布局视口不变，只有视觉视口（visualViewport）缩小，
+ * 所以 vh 单位算出来的高度还是整屏，弹窗底部照样被键盘盖住。
+ * 这里把真实的视觉高度写成 --mj-vh，CSS 用它算 max-height。
+ */
+function bindViewport(el, host) {
+  const sync = () => {
+    const vv = window.visualViewport;
+    const h = vv && vv.height ? vv.height : window.innerHeight;
+    try {
+      el.style.setProperty('--mj-vh', `${Math.round(h)}px`);
+    } catch (e) {
+      /* ignore */
+    }
+  };
+  sync();
+  const vv = window.visualViewport;
+  if (vv && vv.addEventListener) {
+    vv.addEventListener('resize', sync);
+    vv.addEventListener('scroll', sync);
+    host._vpCleanup = () => {
+      try {
+        vv.removeEventListener('resize', sync);
+        vv.removeEventListener('scroll', sync);
+      } catch (e) {
+        /* ignore */
+      }
+    };
+  }
+  return sync;
 }
 
 /** 把 vault 里的图片读成 base64，供重新识别用 */
@@ -1371,6 +1418,7 @@ class EditEntryModal extends Modal {
     contentEl.empty();
     contentEl.addClass('mj-modal');
     applyScale(contentEl, this.plugin.settings);
+    const syncVH = bindViewport(modalEl, this);
 
     contentEl.createEl('h2', { text: '编辑这一餐' });
 
@@ -1393,7 +1441,17 @@ class EditEntryModal extends Modal {
     this.capEl.placeholder = '比如「米饭 150g」「三个鸡翅」';
     this.capEl.rows = 3;
     done.addEventListener('click', () => this.capEl.blur());
-    this.capEl.addEventListener('focus', () => capWrap.addClass('is-focused'));
+    this.capEl.addEventListener('focus', () => {
+      capWrap.addClass('is-focused');
+      setTimeout(() => {
+        syncVH();
+        try {
+          this.capEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (e) {
+          /* ignore */
+        }
+      }, 360);
+    });
     this.capEl.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
@@ -1528,6 +1586,7 @@ class EditEntryModal extends Modal {
   }
 
   onClose() {
+    if (this._vpCleanup) this._vpCleanup();
     this.contentEl.empty();
   }
 }
@@ -1591,6 +1650,7 @@ class CalendarModal extends Modal {
     this.plugin = plugin;
     this.mode = 'month';
     this.lastMode = 'month';
+    this.metric = 'calories';
     this.cursor = moment();
     this.selectedDs = '';
     this.ROWS = 6;
@@ -1607,8 +1667,7 @@ class CalendarModal extends Modal {
     applyScale(contentEl, this.plugin.settings);
     contentEl.createEl('h2', { text: '统计' });
 
-    this.data = await this.plugin.collectDailyCalories();
-    this.target = num(this.plugin.settings.targets.calories) || 2000;
+    this.data = await this.plugin.collectDailyTotals();
 
     const head = contentEl.createDiv({ cls: 'mj-cal-head' });
     const seg = head.createDiv({ cls: 'mj-seg' });
@@ -1627,6 +1686,20 @@ class CalendarModal extends Modal {
     }
 
     this.navEl = head.createDiv({ cls: 'mj-cal-nav' });
+
+    // 指标切换：热量 / 碳水 / 蛋白 / 脂肪
+    const mSeg = contentEl.createDiv({ cls: 'mj-seg mj-seg-metric' });
+    this.metricBtns = {};
+    for (const m of METRIC_KEYS) {
+      const b = mSeg.createEl('button', { cls: 'mj-seg-btn', text: m.label });
+      b.addEventListener('click', () => {
+        if (this.metric === m.k) return;
+        this.metric = m.k;
+        this.render(0);
+      });
+      this.metricBtns[m.k] = b;
+    }
+
     this.bodyEl = contentEl.createDiv({ cls: 'mj-cal-body' });
 
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
@@ -1636,9 +1709,23 @@ class CalendarModal extends Modal {
     this.render(0);
   }
 
+  metricTarget() {
+    const t = (this.plugin.settings && this.plugin.settings.targets) || {};
+    return num(t[this.metric]) || num(DEFAULT_SETTINGS.targets[this.metric]);
+  }
+
+  metricValue(ds) {
+    const row = this.data[ds];
+    if (!row) return null;
+    return num(row[this.metric]);
+  }
+
   level(ds) {
-    if (!(ds in this.data)) return 0;
-    const r = this.target > 0 ? num(this.data[ds]) / this.target : 0;
+    const v = this.metricValue(ds);
+    if (v == null) return 0;
+    const target = this.metricTarget();
+    if (!target) return 0;
+    const r = v / target;
     if (r <= 0) return 0;
     if (r <= 0.4) return 1;
     if (r <= 0.75) return 2;
@@ -1670,6 +1757,9 @@ class CalendarModal extends Modal {
 
     for (const k of Object.keys(this.segBtns || {})) {
       this.segBtns[k].toggleClass('is-active', this.mode === k);
+    }
+    for (const k of Object.keys(this.metricBtns || {})) {
+      this.metricBtns[k].toggleClass('is-active', this.metric === k);
     }
     this.renderNav();
 
@@ -1776,10 +1866,12 @@ class CalendarModal extends Modal {
       cell.createSpan({ cls: 'mj-cal-day', text: String(d) });
       if (ds === todayStr) cell.addClass('is-today');
       if (ds > todayStr) cell.addClass('is-future');
-      if (ds in this.data) {
-        cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(this.data[ds])) });
+      const mv = this.metricValue(ds);
+      if (mv != null) {
+        cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(mv)) });
       }
-      const label = ds in this.data ? `${ds}　${round(this.data[ds])} kcal` : `${ds}　无记录`;
+      const unit = (METRIC_KEYS.find((m) => m.k === this.metric) || {}).unit || '';
+      const label = mv != null ? `${ds}　${round(mv)} ${unit}` : `${ds}　无记录`;
       cell.title = label;
       cell.setAttribute('aria-label', label);
       cell.addEventListener('click', () => this.showDay(ds, cell));
@@ -1879,6 +1971,7 @@ class CalendarModal extends Modal {
 
   buildYear(view) {
     const weeks = 52;
+    const unit = (METRIC_KEYS.find((m) => m.k === this.metric) || {}).unit || '';
     const ws = this.plugin.settings.weekStart === 'monday' ? 1 : 0;
     const todayStr = moment().format('YYYY-MM-DD');
     const offset = ((moment().day() - ws + 7) % 7) + (weeks - 1) * 7;
@@ -1910,7 +2003,8 @@ class CalendarModal extends Modal {
         const c = col.createDiv({ cls: `mj-heat-cell lv${this.level(ds)}` });
         if (ds === todayStr) c.addClass('is-today');
         if (ds > todayStr) c.addClass('is-future');
-        c.title = ds in this.data ? `${ds}　${round(this.data[ds])} kcal` : `${ds}　无记录`;
+        const mv = this.metricValue(ds);
+        c.title = mv != null ? `${ds}　${round(mv)} ${unit}` : `${ds}　无记录`;
       }
     }
 
@@ -2648,8 +2742,8 @@ class MealJournalPlugin extends Plugin {
     }
   }
 
-  /** 扫描记录文件夹，返回 { 'YYYY-MM-DD': kcal }（没有 frontmatter 时回退读代码块） */
-  async collectDailyCalories() {
+  /** 扫描记录文件夹，返回 { 'YYYY-MM-DD': {calories, carbs, protein, fat} } */
+  async collectDailyTotals() {
     const sample = this.dayPath('2000-01-01');
     const folder = sample.split('/').slice(0, -1).join('/');
     const map = {};
@@ -2673,20 +2767,39 @@ class MealJournalPlugin extends Plugin {
         date = m ? m[1] : '';
       }
       if (!date) continue;
-      let cal = fm.calories != null ? num(fm.calories) : null;
-      if (cal == null) {
-        // 关掉「笔记属性」之后 frontmatter 里没有数字了，改从 meal-log 块里算
+
+      let row = null;
+      if (fm.calories != null) {
+        row = {
+          calories: num(fm.calories),
+          carbs: num(fm.carbs_g),
+          protein: num(fm.protein_g),
+          fat: num(fm.fat_g),
+        };
+      } else {
+        // 关掉「笔记属性」之后没有 frontmatter，改从 meal-log 块里算
         try {
           const body = await this.app.vault.cachedRead(f);
           const es = parseEntries(body);
-          cal = es.length ? sumTotals(es).calories : 0;
+          if (es.length) {
+            const t = sumTotals(es);
+            row = { calories: t.calories, carbs: t.carbs, protein: t.protein, fat: t.fat };
+          }
         } catch (e) {
-          cal = null;
+          row = null;
         }
       }
-      if (cal != null) map[date] = cal;
+      if (row) map[date] = row;
     }
     return map;
+  }
+
+  /** 兼容旧调用 */
+  async collectDailyCalories() {
+    const all = await this.collectDailyTotals();
+    const out = {};
+    for (const [d, v] of Object.entries(all)) out[d] = v.calories;
+    return out;
   }
 
   openCalendar() {

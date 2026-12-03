@@ -660,8 +660,9 @@ body.theme-dark .mj-modal {
   transition: background-color var(--mj-dur-out) var(--mj-ease-out);
 }
 
-.mj-dash .mj-meal-row:hover {
-  background: var(--background-modifier-hover);
+/* 这一行本身不响应点击，别给它悬停反馈，免得看起来能点 */
+.mj-dash .mj-meal-row {
+  cursor: default;
 }
 
 .mj-dash .mj-meal-row::after {
@@ -2300,11 +2301,12 @@ body.theme-dark .mj-note .mj-note-tip {
    ------------------------------------------------------------------ */
 
 .mj-modal-shell.mj-capture {
-  max-height: 90vh;
+  /* --mj-vh 由插件按 visualViewport 实时写入，键盘弹起时会跟着变小 */
+  max-height: calc(var(--mj-vh, 100vh) * 0.92);
 }
 
 .mj-capture .mj-modal {
-  max-height: calc(90vh - 40px);
+  max-height: calc(var(--mj-vh, 100vh) * 0.9 - 44px);
   overflow-y: auto;
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
@@ -2448,4 +2450,18 @@ body.theme-dark .mj-note .mj-note-tip {
 .mj-modal .mj-edit-add:hover {
   border-color: var(--interactive-accent);
   color: var(--interactive-accent);
+}
+
+/* 统计：指标切换（热量 / 碳水 / 蛋白 / 脂肪） */
+.mj-modal .mj-seg-metric {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 2px;
+  margin-bottom: var(--mj-sp-4);
+}
+
+.mj-modal .mj-seg-metric .mj-seg-btn {
+  min-height: 32px;
+  padding: 0 4px;
+  white-space: nowrap;
 }
