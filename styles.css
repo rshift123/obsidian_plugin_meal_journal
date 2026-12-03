@@ -1954,19 +1954,38 @@ body.theme-dark .mj-note .mj-note-kcal-pill {
   color: #34d399;
 }
 
-.mj-note .mj-note-meal-body {
+.mj-note .mj-note-media {
   display: flex;
-  align-items: flex-start;
-  gap: var(--mj-sp-3);
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-3);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.mj-note .mj-note-media::-webkit-scrollbar {
+  display: none;
 }
 
 .mj-note .mj-note-thumb {
-  flex: 0 0 calc(76px * var(--mj-scale));
-  width: calc(76px * var(--mj-scale));
-  height: calc(76px * var(--mj-scale));
+  flex: 0 0 calc(64px * var(--mj-scale));
+  width: calc(64px * var(--mj-scale));
+  height: calc(64px * var(--mj-scale));
   border-radius: var(--mj-r-md);
   overflow: hidden;
   background: var(--background-primary);
+}
+
+.mj-note .mj-note-more {
+  display: flex;
+  flex: 0 0 calc(64px * var(--mj-scale));
+  align-items: center;
+  justify-content: center;
+  width: calc(64px * var(--mj-scale));
+  height: calc(64px * var(--mj-scale));
+  border-radius: var(--mj-r-md);
+  background: var(--background-modifier-hover);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
 }
 
 .mj-note .mj-note-thumb img {
@@ -1978,47 +1997,61 @@ body.theme-dark .mj-note .mj-note-kcal-pill {
 
 .mj-note .mj-note-foods {
   display: flex;
-  flex: 1 1 auto;
   flex-direction: column;
-  gap: var(--mj-sp-2);
+  gap: var(--mj-sp-3);
+  min-width: 0;
+}
+
+.mj-note .mj-note-food {
   min-width: 0;
 }
 
 .mj-note .mj-note-food-main {
   display: flex;
   align-items: baseline;
-  gap: 6px;
+  gap: var(--mj-sp-2);
   font-size: var(--mj-fs-footnote);
   font-weight: 600;
 }
 
+/* 名称允许折行，不再被右边的热量挤成一个字 */
 .mj-note .mj-note-food-name {
-  overflow: hidden;
+  flex: 1 1 auto;
+  min-width: 0;
   color: var(--text-normal);
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.mj-note .mj-note-food-portion {
-  flex: 0 0 auto;
-  padding-left: 2px;
-  color: var(--text-muted);
-  font-size: var(--mj-fs-caption);
-  font-weight: 400;
+  line-height: 1.35;
+  word-break: break-word;
 }
 
 .mj-note .mj-note-food-kcal {
   flex: 0 0 auto;
-  margin-left: auto;
   color: var(--text-normal);
   font-weight: 400;
+  white-space: nowrap;
   font-variant-numeric: tabular-nums;
+}
+
+.mj-note .mj-note-food-sub {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-2);
+  margin-top: 4px;
+  min-width: 0;
+}
+
+.mj-note .mj-note-food-portion {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-weight: 400;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mj-note .mj-note-pills {
   display: flex;
+  flex: 0 0 auto;
   gap: 5px;
-  margin-top: 4px;
 }
 
 .mj-note .mj-note-pill {
@@ -2260,4 +2293,159 @@ body.theme-dark .mj-note .mj-note-tip {
   .mj-modal .mj-detail-in .mj-cal-detail-num {
     animation: none;
   }
+}
+
+/* ------------------------------------------------------------------
+   录入弹窗：键盘弹出时不遮住输入框 + 收起键盘按钮
+   ------------------------------------------------------------------ */
+
+.mj-modal-shell.mj-capture {
+  max-height: 90vh;
+}
+
+.mj-capture .mj-modal {
+  max-height: calc(90vh - 40px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+.mj-modal .mj-caption-wrap {
+  margin-top: var(--mj-sp-3);
+}
+
+.mj-modal .mj-caption-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  margin-bottom: 6px;
+}
+
+.mj-modal .mj-caption-label {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+}
+
+/* 只在输入时出现，避免平时占位 */
+.mj-modal .mj-caption-done {
+  display: none;
+  min-height: 28px;
+  padding: 0 12px;
+  border: none;
+  border-radius: var(--mj-r-full);
+  background: var(--background-modifier-hover);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-caption-wrap.is-focused .mj-caption-done {
+  display: inline-flex;
+  align-items: center;
+}
+
+/* ------------------------------------------------------------------
+   面板：编辑按钮
+   ------------------------------------------------------------------ */
+
+.mj-dash .mj-meal-edit:hover {
+  color: var(--interactive-accent);
+}
+
+/* ------------------------------------------------------------------
+   编辑弹窗：图片格子
+   ------------------------------------------------------------------ */
+
+.mj-modal .mj-edit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-1);
+}
+
+.mj-modal .mj-edit-time {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+}
+
+.mj-modal .mj-edit-kcal {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-edit-items {
+  margin: 0 0 var(--mj-sp-3);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.5;
+}
+
+.mj-modal .mj-edit-media {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--mj-sp-2);
+}
+
+.mj-modal .mj-edit-tile {
+  position: relative;
+  width: 76px;
+  height: 76px;
+  border-radius: var(--mj-r-md);
+  overflow: hidden;
+  background: var(--background-secondary);
+}
+
+.mj-modal .mj-edit-tile img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.mj-modal .mj-edit-del {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: var(--mj-r-full);
+  background: rgba(0, 0, 0, 0.55);
+  color: #fff;
+  font-size: 13px;
+  line-height: 1;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-edit-add {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 76px;
+  height: 76px;
+  border: 1px dashed var(--background-modifier-border);
+  border-radius: var(--mj-r-md);
+  color: var(--text-faint);
+  font-size: 22px;
+  line-height: 1;
+  cursor: pointer;
+  transition: border-color var(--mj-dur-out) var(--mj-ease-out),
+    color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-edit-add:hover {
+  border-color: var(--interactive-accent);
+  color: var(--interactive-accent);
 }

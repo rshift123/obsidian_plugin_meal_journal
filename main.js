@@ -173,7 +173,7 @@ function num(v) {
  * 统一提示：默认 2 秒，末尾 150ms 渐隐。
  * duration 传 0 表示常驻（用于"正在识别…"这类进度提示），此时不加渐隐动画。
  */
-const NOTICE_MS = 2000;
+const NOTICE_MS = 1200;
 function notify(msg, ms) {
   const dur = typeof ms === 'number' ? ms : NOTICE_MS;
   const n = new Notice(msg, dur);
@@ -1021,28 +1021,36 @@ function renderNoteCards(el, data, plugin) {
     left.createSpan({ cls: 'mj-note-meal-title', text: `${e.time || '--:--'} ${e.type || ''}`.trim() });
     head.createSpan({ cls: 'mj-note-kcal-pill', text: `${round(e.calories)} kcal` });
 
-    const body = card.createDiv({ cls: 'mj-note-meal-body' });
-    const thumbPath = (Array.isArray(e.images) && e.images[0]) || e.image || '';
-    if (thumbPath && app) {
-      try {
-        const thumb = body.createDiv({ cls: 'mj-note-thumb' });
-        const img = thumb.createEl('img');
-        img.src = app.vault.adapter.getResourcePath(thumbPath);
-        img.alt = '';
-      } catch (err) {
-        /* 图片被删了就不显示，不影响其它内容 */
+    // 图片单独一行放，不跟文字挤在一起：多张也能都看到，字也有整行宽度
+    const entryImgs = (Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : []).filter(Boolean);
+    if (entryImgs.length && app) {
+      const media = card.createDiv({ cls: 'mj-note-media' });
+      for (const p of entryImgs.slice(0, 4)) {
+        try {
+          const thumb = media.createDiv({ cls: 'mj-note-thumb' });
+          const img = thumb.createEl('img');
+          img.src = app.vault.adapter.getResourcePath(p);
+          img.alt = '';
+        } catch (err) {
+          /* 图片被删了就不显示，不影响其它内容 */
+        }
+      }
+      if (entryImgs.length > 4) {
+        media.createDiv({ cls: 'mj-note-more', text: `+${entryImgs.length - 4}` });
       }
     }
 
-    const foods = body.createDiv({ cls: 'mj-note-foods' });
+    const foods = card.createDiv({ cls: 'mj-note-foods' });
     for (const it of e.items || []) {
       const row = foods.createDiv({ cls: 'mj-note-food' });
       const main = row.createDiv({ cls: 'mj-note-food-main' });
       main.createSpan({ cls: 'mj-note-food-name', text: it.name || '食物' });
-      if (it.portion) main.createSpan({ cls: 'mj-note-food-portion', text: it.portion });
       main.createSpan({ cls: 'mj-note-food-kcal', text: `${round(it.calories)} kcal` });
 
-      const pills = row.createDiv({ cls: 'mj-note-pills' });
+      const sub = row.createDiv({ cls: 'mj-note-food-sub' });
+      if (it.portion) sub.createSpan({ cls: 'mj-note-food-portion', text: it.portion });
+
+      const pills = sub.createDiv({ cls: 'mj-note-pills' });
       const pill = (tone, k, v) => {
         const p = pills.createSpan({ cls: `mj-note-pill mj-tone-${tone}` });
         p.createSpan({ cls: 'mj-note-pill-k', text: k });
@@ -1082,6 +1090,7 @@ class CaptureModal extends Modal {
   onOpen() {
     const { contentEl, modalEl } = this;
     modalEl.addClass('mj-modal-shell');
+    modalEl.addClass('mj-capture');
     contentEl.empty();
     applyScale(contentEl, this.plugin.settings);
     contentEl.addClass('mj-modal');
@@ -1223,11 +1232,30 @@ class CaptureModal extends Modal {
     };
     document.addEventListener('paste', this.pasteHandler);
 
-    // 备注
-    const cap = contentEl.createEl('textarea', { cls: 'mj-caption' });
-    cap.placeholder = '补充说明（可选）';
+    // 备注。iOS 键盘弹起后布局视口不变，输入框会被盖住，
+    // 所以聚焦后等键盘动画结束再把输入框滚到可见区；另给一个「完成」收起键盘。
+    const capWrap = contentEl.createDiv({ cls: 'mj-caption-wrap' });
+    const capHead = capWrap.createDiv({ cls: 'mj-caption-head' });
+    capHead.createSpan({ cls: 'mj-caption-label', text: '补充说明（可选）' });
+    const capDone = capHead.createEl('button', { cls: 'mj-caption-done', text: '完成' });
+    capDone.setAttribute('aria-label', '收起键盘');
+    const cap = capWrap.createEl('textarea', { cls: 'mj-caption' });
+    cap.placeholder = '比如「米饭 150g」「三个鸡翅」';
     cap.rows = 3;
     this.captionEl = cap;
+
+    capDone.addEventListener('click', () => cap.blur());
+    cap.addEventListener('focus', () => {
+      capWrap.addClass('is-focused');
+      setTimeout(() => {
+        try {
+          cap.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        } catch (e) {
+          /* ignore */
+        }
+      }, 320);
+    });
+    cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
 
     // 操作
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
@@ -1246,7 +1274,7 @@ class CaptureModal extends Modal {
       ok.disabled = true;
       cancel.disabled = true;
       ok.setText('识别中…');
-      const notice = notify(files.length ? '正在压缩图片…' : 'AI 正在估算…', 1500);
+      const notice = notify(files.length ? '正在压缩图片…' : 'AI 正在估算…', 1200);
       try {
         const images = [];
         for (let i = 0; i < files.length; i++) {
@@ -1293,6 +1321,213 @@ class CaptureModal extends Modal {
 
   onClose() {
     if (this.pasteHandler) document.removeEventListener('paste', this.pasteHandler);
+    this.contentEl.empty();
+  }
+}
+
+/** 把 vault 里的图片读成 base64，供重新识别用 */
+function arrayBufferToBase64(buf) {
+  const bytes = new Uint8Array(buf);
+  let binary = '';
+  const chunk = 0x8000;
+  for (let i = 0; i < bytes.length; i += chunk) {
+    binary += String.fromCharCode.apply(null, bytes.subarray(i, i + chunk));
+  }
+  return btoa(binary);
+}
+
+async function vaultImageToBase64(app, path) {
+  try {
+    const f = app.vault.getAbstractFileByPath(path);
+    if (!f) return null;
+    const buf = await app.vault.readBinary(f);
+    const ext = String(path).toLowerCase().split('.').pop();
+    const mime = ext === 'png' ? 'image/png' : ext === 'webp' ? 'image/webp' : 'image/jpeg';
+    return { base64: arrayBufferToBase64(buf), mime };
+  } catch (e) {
+    return null;
+  }
+}
+
+/* ==================================================================
+ * 编辑某一餐（图片 + 文字，可重新识别）
+ * ================================================================== */
+
+class EditEntryModal extends Modal {
+  constructor(app, plugin, dateStr, entry) {
+    super(app);
+    this.plugin = plugin;
+    this.dateStr = dateStr;
+    this.entry = JSON.parse(JSON.stringify(entry));
+    this.keep = Array.isArray(this.entry.images) ? this.entry.images.slice() : this.entry.image ? [this.entry.image] : [];
+    this.added = [];
+    this.busy = false;
+  }
+
+  onOpen() {
+    const { contentEl, modalEl } = this;
+    modalEl.addClass('mj-modal-shell');
+    modalEl.addClass('mj-capture');
+    contentEl.empty();
+    contentEl.addClass('mj-modal');
+    applyScale(contentEl, this.plugin.settings);
+
+    contentEl.createEl('h2', { text: '编辑这一餐' });
+
+    const head = contentEl.createDiv({ cls: 'mj-edit-head' });
+    head.createSpan({ cls: 'mj-edit-time', text: `${this.entry.time || '--:--'} ${this.entry.type || ''}` });
+    head.createSpan({ cls: 'mj-edit-kcal', text: `${round(this.entry.calories)} kcal` });
+
+    const names = (this.entry.items || []).map((i) => i.name).filter(Boolean).join('、');
+    if (names) contentEl.createEl('p', { cls: 'mj-edit-items', text: names });
+
+    this.mediaEl = contentEl.createDiv({ cls: 'mj-edit-media' });
+    this.renderMedia();
+
+    const capWrap = contentEl.createDiv({ cls: 'mj-caption-wrap' });
+    const capHead = capWrap.createDiv({ cls: 'mj-caption-head' });
+    capHead.createSpan({ cls: 'mj-caption-label', text: '文字说明' });
+    const done = capHead.createEl('button', { cls: 'mj-caption-done', text: '完成' });
+    this.capEl = capWrap.createEl('textarea', { cls: 'mj-caption' });
+    this.capEl.value = this.entry.caption || '';
+    this.capEl.placeholder = '比如「米饭 150g」「三个鸡翅」';
+    this.capEl.rows = 3;
+    done.addEventListener('click', () => this.capEl.blur());
+    this.capEl.addEventListener('focus', () => capWrap.addClass('is-focused'));
+    this.capEl.addEventListener('blur', () => capWrap.removeClass('is-focused'));
+
+    const actions = contentEl.createDiv({ cls: 'mj-actions' });
+    const cancel = actions.createEl('button', { text: '取消', cls: 'mj-btn' });
+    cancel.addEventListener('click', () => this.close());
+    this.rerunBtn = actions.createEl('button', { text: '重新识别', cls: 'mj-btn' });
+    this.saveBtn = actions.createEl('button', { text: '保存', cls: 'mj-btn mj-btn-primary' });
+    this.rerunBtn.addEventListener('click', () => this.commit(true));
+    this.saveBtn.addEventListener('click', () => this.commit(false));
+  }
+
+  renderMedia() {
+    const el = this.mediaEl;
+    el.empty();
+
+    for (const p of this.keep) {
+      const tile = el.createDiv({ cls: 'mj-edit-tile' });
+      try {
+        const img = tile.createEl('img');
+        img.src = this.app.vault.adapter.getResourcePath(p);
+        img.alt = '';
+      } catch (e) {
+        /* 图片丢了就留空块 */
+      }
+      const del = tile.createEl('button', { cls: 'mj-edit-del', text: '×' });
+      del.setAttribute('aria-label', '移除这张');
+      del.addEventListener('click', () => {
+        this.keep = this.keep.filter((x) => x !== p);
+        this.renderMedia();
+      });
+    }
+
+    for (const a of this.added) {
+      const tile = el.createDiv({ cls: 'mj-edit-tile' });
+      const img = tile.createEl('img');
+      img.src = a.url;
+      img.alt = '';
+      const del = tile.createEl('button', { cls: 'mj-edit-del', text: '×' });
+      del.setAttribute('aria-label', '移除这张');
+      del.addEventListener('click', () => {
+        this.added = this.added.filter((x) => x !== a);
+        this.renderMedia();
+      });
+    }
+
+    if (this.keep.length + this.added.length < 4) {
+      const add = el.createDiv({ cls: 'mj-edit-add' });
+      add.createSpan({ text: '+' });
+      const picker = add.createEl('input', { attr: { type: 'file', accept: 'image/*', multiple: '' } });
+      picker.addClass('mj-hidden-input');
+      add.addEventListener('click', (ev) => {
+        if (ev.target !== picker) picker.click();
+      });
+      picker.addEventListener('change', () => {
+        const fs = Array.prototype.slice.call(picker.files || []);
+        for (const f of fs) {
+          if (this.keep.length + this.added.length >= 4) {
+            notify('最多 4 张', 1200);
+            break;
+          }
+          if (!f.type || f.type.indexOf('image/') !== 0) continue;
+          this.added.push({ file: f, url: URL.createObjectURL(f) });
+        }
+        picker.value = '';
+        this.renderMedia();
+      });
+    }
+  }
+
+  setBusy(b) {
+    this.busy = b;
+    [this.saveBtn, this.rerunBtn].forEach((x) => {
+      if (x) x.disabled = b;
+    });
+  }
+
+  async commit(rerun) {
+    if (this.busy) return;
+    this.setBusy(true);
+    const notice = notify(rerun ? '正在重新识别…' : '保存中…', 0);
+    try {
+      const paths = [];
+      for (const a of this.added) {
+        const c = await compressImage(a.file);
+        const stamp = `${this.dateStr}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`;
+        const p = await resolveImageTarget(this.app, this.plugin.settings, `${stamp}.jpg`);
+        const dir = p.split('/').slice(0, -1).join('/');
+        if (dir) await ensureFolder(this.app, dir);
+        await this.app.vault.createBinary(p, dataUrlToArrayBuffer(c.dataUrl));
+        paths.push(p);
+      }
+
+      const images = this.keep.concat(paths);
+      const caption = this.capEl.value.trim();
+      const patch = { images, image: images[0] || null, caption };
+
+      if (rerun) {
+        const imgs = [];
+        for (const p of images) {
+          const b = await vaultImageToBase64(this.app, p);
+          if (b) imgs.push(b);
+        }
+        if (!imgs.length && !caption) throw new Error('没有图片也没有文字，无法识别');
+        const r = await callAI(this.plugin.settings, { images: imgs, caption, mealType: this.entry.type });
+        if (!r.isMeal) throw new Error('AI 判断这不是一餐' + (r.note ? '：' + r.note : ''));
+        Object.assign(patch, {
+          items: r.items,
+          calories: round(r.calories),
+          carbs: round(r.carbs),
+          protein: round(r.protein),
+          fat: round(r.fat),
+          note: r.note,
+          confidence: r.confidence,
+          label: r.isLabel,
+        });
+      }
+
+      const entries = (await this.plugin.readDayEntries(this.dateStr)).map((e) =>
+        e.id === this.entry.id ? Object.assign({}, e, patch) : e
+      );
+      await writeDay(this.app, this.plugin.settings, this.dateStr, entries);
+
+      notice.hide();
+      notify(rerun ? '已重新识别' : '已保存', 1200);
+      this.plugin.refreshDashboard();
+      this.close();
+    } catch (e) {
+      notice.hide();
+      notify('失败：' + (e && e.message ? e.message : e), 6000);
+      this.setBusy(false);
+    }
+  }
+
+  onClose() {
     this.contentEl.empty();
   }
 }
@@ -1803,6 +2038,14 @@ class MealDashboardView extends ItemView {
         const right = row.createDiv({ cls: 'mj-meal-cal' });
         right.createDiv({ cls: 'mj-meal-cal-val', text: String(round(e.calories)) });
         right.createDiv({ cls: 'mj-meal-cal-unit', text: 'kcal' });
+        const editBtn = row.createEl('button', { cls: 'mj-meal-del mj-meal-edit' });
+        setIcon(editBtn, 'pencil');
+        editBtn.setAttribute('aria-label', `编辑 ${e.time || ''} 这条记录`);
+        editBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.plugin.askEdit(today, e);
+        });
+
         const delBtn = row.createEl('button', { cls: 'mj-meal-del' });
         setIcon(delBtn, 'trash-2');
         delBtn.setAttribute('aria-label', `删除 ${e.time || ''} 这条记录`);
@@ -2024,7 +2267,7 @@ class MealJournalSettingTab extends PluginSettingTab {
             btn.setDisabled(true);
             btn.setButtonText('测试中…');
             setStatus('正在请求…', true);
-            const n = notify('正在测试 AI 连接…', 1500);
+            const n = notify('正在测试 AI 连接…', 1200);
             const t0 = Date.now();
             try {
               const r = await callAI(this.plugin.settings, { caption: '一个鸡蛋', mealType: '早餐' });
@@ -2515,6 +2758,10 @@ class MealJournalPlugin extends Plugin {
     return true;
   }
 
+  askEdit(dateStr, entry) {
+    new EditEntryModal(this.app, this, dateStr, entry).open();
+  }
+
   async askDelete(dateStr, entry) {
     const names = (entry.items || []).map((i) => i.name).filter(Boolean).join('、');
     const head = `${entry.time || ''} ${entry.type || ''}`.trim();
@@ -2577,7 +2824,7 @@ class MealJournalPlugin extends Plugin {
     }
     if (this.pulling) return;
     this.pulling = true;
-    const progress = manual ? notify('正在拉取…', 1500) : null;
+    const progress = manual ? notify('正在拉取…', 1200) : null;
 
     try {
       const res = await requestUrl({
