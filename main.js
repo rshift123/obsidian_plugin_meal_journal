@@ -36,7 +36,9 @@ const METRIC_KEYS = [
 
 /** 按设置组装可统计的指标（进阶营养、饮水按需追加） */
 function buildMetrics(settings) {
-  const list = METRIC_KEYS.slice();
+  const list = METRIC_KEYS.map((m) =>
+    m.k === 'calories' ? Object.assign({}, m, { unit: energyUnit(settings) }) : m
+  );
   if (settings.advancedNutrients) {
     list.push({ k: 'fiber', label: '纤维', unit: 'g', icon: 'leaf' });
     list.push({ k: 'sugar', label: '糖', unit: 'g', icon: 'candy' });
@@ -105,6 +107,10 @@ const DEFAULT_SETTINGS = {
   attachmentsFolder: 'MealLog/_images',
   saveImages: true,
   weekStart: 'sunday',
+  energyUnit: 'kcal',
+  showTips: true,
+  showCaptions: true,
+  showPercent: true,
   fontScale: 1,
   writeFrontmatter: false,
 
@@ -351,6 +357,28 @@ function weekDays(weekStart) {
 }
 
 /** 比较两个 x.y.z 版本号，a > b 返回 1 */
+/** 内部一律按 kcal 存，只在显示时换算，切换单位不影响已有数据 */
+const KJ_PER_KCAL = 4.184;
+
+function energyUnit(settings) {
+  return settings && settings.energyUnit === 'kj' ? 'kJ' : 'kcal';
+}
+
+function energyVal(kcal, settings) {
+  const v = num(kcal);
+  return round(energyUnit(settings) === 'kJ' ? v * KJ_PER_KCAL : v);
+}
+
+function energyText(kcal, settings) {
+  return `${energyVal(kcal, settings)} ${energyUnit(settings)}`;
+}
+
+/** 输入框里的数字换算回 kcal 再存 */
+function toKcal(value, settings) {
+  const v = num(value);
+  return energyUnit(settings) === 'kJ' ? v / KJ_PER_KCAL : v;
+}
+
 function compareVersion(a, b) {
   const pa = String(a || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
   const pb = String(b || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
@@ -1108,7 +1136,7 @@ async function logFromTemplate(plugin, tpl, type) {
   const day = await readDayPayload(plugin.app, plugin, dateStr);
   day.entries = [...day.entries, entry];
   await writeDay(plugin.app, plugin.settings, dateStr, day);
-  notify(`已记录「${tpl.name}」${round(t.calories)} kcal`, 1600);
+  notify(`已记录「${tpl.name}」${energyText(t.calories, plugin.settings)}`, 1600);
   plugin.refreshDashboard();
   return entry;
 }
@@ -1216,6 +1244,7 @@ function renderNoteCards(el, data, plugin) {
   const tg = (data && data.targets) || (plugin && plugin.settings && plugin.settings.targets) || DEFAULT_SETTINGS.targets;
   const t = sumTotals(entries);
   const app = plugin && plugin.app;
+  const st = (plugin && plugin.settings) || DEFAULT_SETTINGS;
 
   el.empty();
   el.addClass('mj-note');
@@ -1232,8 +1261,8 @@ function renderNoteCards(el, data, plugin) {
   const flame = rt.createSpan({ cls: 'mj-note-flame' });
   setIcon(flame, 'flame');
   ensureIcon(flame, 'flame');
-  rt.createDiv({ cls: 'mj-note-kcal', text: String(round(t.calories)) });
-  rt.createDiv({ cls: 'mj-note-sub', text: `/ ${round(tg.calories)} kcal` });
+  rt.createDiv({ cls: 'mj-note-kcal', text: String(energyVal(t.calories, st)) });
+  rt.createDiv({ cls: 'mj-note-sub', text: `/ ${energyVal(tg.calories, st)} ${energyUnit(st)}` });
 
   const macros = hero.createDiv({ cls: 'mj-note-macros' });
   const defs = [
@@ -1324,7 +1353,7 @@ function renderNoteCards(el, data, plugin) {
     setIcon(ic, iconName);
     ensureIcon(ic, iconName);
     left.createSpan({ cls: 'mj-note-meal-title', text: `${e.time || '--:--'} ${e.type || ''}`.trim() });
-    head.createSpan({ cls: 'mj-note-kcal-pill', text: `${round(e.calories)} kcal` });
+    head.createSpan({ cls: 'mj-note-kcal-pill', text: energyText(e.calories, st) });
 
     // 图片单独一行放，不跟文字挤在一起：多张也能都看到，字也有整行宽度
     const entryImgs = (Array.isArray(e.images) && e.images.length ? e.images : e.image ? [e.image] : []).filter(Boolean);
@@ -1353,7 +1382,7 @@ function renderNoteCards(el, data, plugin) {
       const row = foods.createDiv({ cls: 'mj-note-food' });
       const main = row.createDiv({ cls: 'mj-note-food-main' });
       main.createSpan({ cls: 'mj-note-food-name', text: it.name || '食物' });
-      main.createSpan({ cls: 'mj-note-food-kcal', text: `${round(it.calories)} kcal` });
+      main.createSpan({ cls: 'mj-note-food-kcal', text: energyText(it.calories, st) });
 
       const sub = row.createDiv({ cls: 'mj-note-food-sub' });
       if (it.portion) sub.createSpan({ cls: 'mj-note-food-portion', text: it.portion });
@@ -1369,14 +1398,14 @@ function renderNoteCards(el, data, plugin) {
       pill('f', 'F', it.fat);
     }
 
-    if (e.note) {
+    if (st.showTips && e.note) {
       const tip = card.createDiv({ cls: 'mj-note-tip' });
       const ti = tip.createSpan({ cls: 'mj-note-tip-icon' });
       setIcon(ti, 'lightbulb');
       ensureIcon(ti, 'lightbulb');
       tip.createSpan({ cls: 'mj-note-tip-text', text: oneLine(e.note) });
     }
-    if (e.caption) {
+    if (st.showCaptions && e.caption) {
       card.createDiv({ cls: 'mj-note-caption', text: `备注：${oneLine(e.caption)}` });
     }
   }
@@ -1419,10 +1448,10 @@ class CaptureModal extends Modal {
         ev.stopPropagation();
         const menu = new Menu();
         for (const t of tpls) {
-          const kcal = round(sumTotals(t.items || []).calories);
+          const kcalTxt = energyText(sumTotals(t.items || []).calories, this.plugin.settings);
           menu.addItem((it) =>
             it
-              .setTitle(`${t.name}　${kcal} kcal`)
+              .setTitle(`${t.name}　${kcalTxt}`)
               .setIcon('bookmark')
               .onClick(async () => {
                 try {
@@ -1636,7 +1665,7 @@ class CaptureModal extends Modal {
         }
         const lowTip = r.entry.confidence === 'low' ? ' · 置信度低，建议核对' : '';
         notify(
-          `已记录 ${r.entry.type}：${round(r.entry.calories)} kcal（今日 ${round(r.totals.calories)} kcal）${lowTip}`,
+          `已记录 ${r.entry.type}：${energyText(r.entry.calories, this.plugin.settings)}（今日 ${energyText(r.totals.calories, this.plugin.settings)}）${lowTip}`,
           lowTip ? 4000 : 2000
         );
         this.plugin.refreshDashboard();
@@ -1981,7 +2010,7 @@ class EditEntryModal extends Modal {
     const head = contentEl.createDiv({ cls: 'mj-edit-head' });
     this.type = this.entry.type || guessMealTypeByHour(moment().hour() + moment().minute() / 60);
     const headTime = head.createSpan({ cls: 'mj-edit-time', text: `${this.entry.time || '--:--'} ${this.type}` });
-    head.createSpan({ cls: 'mj-edit-kcal', text: `${round(this.entry.calories)} kcal` });
+    head.createSpan({ cls: 'mj-edit-kcal', text: energyText(this.entry.calories, this.plugin.settings) });
 
     const names = (this.entry.items || []).map((i) => i.name).filter(Boolean).join('、');
 
@@ -2008,12 +2037,14 @@ class EditEntryModal extends Modal {
     // 数值微调：AI 估偏了直接在这里改，不用去翻 JSON
     const numGrid = contentEl.createDiv({ cls: 'mj-num-grid' });
     this.numEls = [];
+    const nst = this.plugin.settings;
     for (const [k, label, unit] of [
       ['calories', '热量', 'kcal'],
       ['carbs', '碳水', 'g'],
       ['protein', '蛋白', 'g'],
       ['fat', '脂肪', 'g'],
     ]) {
+      const isEnergy = k === 'calories';
       const cell = numGrid.createDiv({ cls: 'mj-num-cell' });
       cell.createDiv({ cls: 'mj-num-label', text: label });
       const input = cell.createEl('input', {
@@ -2021,9 +2052,10 @@ class EditEntryModal extends Modal {
         attr: { type: 'number', inputmode: 'numeric', min: '0' },
       });
       input.setAttribute('data-k', k);
-      input.value = String(round(this.entry[k]));
+      // 内部存 kcal，输入框按用户选的单位显示
+      input.value = String(isEnergy ? energyVal(this.entry[k], nst) : round(this.entry[k]));
       this.numEls.push(input);
-      cell.createDiv({ cls: 'mj-num-unit', text: unit });
+      cell.createDiv({ cls: 'mj-num-unit', text: isEnergy ? energyUnit(nst) : unit });
     }
 
     // 食物名只是展示信息，放到输入区之后，别占走键盘上方的位置
@@ -2126,18 +2158,23 @@ class EditEntryModal extends Modal {
   }
 
   readNumbers() {
+    const st = this.plugin.settings;
     const out = {};
     for (const el of this.numEls || []) {
       const key = el.getAttribute('data-k');
-      if (key) out[key] = Math.max(0, Number(el.value) || 0);
+      if (!key) continue;
+      const raw = Math.max(0, Number(el.value) || 0);
+      out[key] = key === 'calories' ? toKcal(raw, st) : raw;
     }
     return out;
   }
 
   fillNumbers(src) {
+    const st = this.plugin.settings;
     for (const el of this.numEls || []) {
       const key = el.getAttribute('data-k');
-      if (key && src && src[key] != null) el.value = String(round(src[key]));
+      if (!key || !src || src[key] == null) continue;
+      el.value = String(key === 'calories' ? energyVal(src[key], st) : round(src[key]));
     }
   }
 
@@ -2358,6 +2395,12 @@ class CalendarModal extends Modal {
     return num(tg[this.metric]) || num(DEFAULT_SETTINGS.targets[this.metric]) || 0;
   }
 
+  /** 热量按用户选的单位换算，其它指标原样 */
+  fmtMetric(v) {
+    if (v == null) return 0;
+    return this.metric === 'calories' ? energyVal(v, this.plugin.settings) : round(v);
+  }
+
   metricValue(ds) {
     const row = this.data[ds];
     if (!row) return null;
@@ -2565,7 +2608,7 @@ class CalendarModal extends Modal {
       if (ds > todayStr) cell.addClass('is-future');
       const mv = this.metricValue(ds);
       if (mv != null) {
-        cell.createSpan({ cls: 'mj-cal-kcal', text: String(round(mv)) });
+        cell.createSpan({ cls: 'mj-cal-kcal', text: String(this.fmtMetric(mv)) });
       }
       const unit = ((this.metrics || METRIC_KEYS).find((m) => m.k === this.metric) || {}).unit || '';
       const label = mv != null ? `${ds}　${round(mv)} ${unit}` : `${ds}　无记录`;
@@ -2610,7 +2653,11 @@ class CalendarModal extends Modal {
 
       const head = box.createDiv({ cls: 'mj-cal-detail-head' });
       head.createDiv({ cls: 'mj-cal-detail-date', text: moment(ds).format('M月D日 dddd') });
-      head.createDiv({ cls: 'mj-cal-detail-sum', text: `${round(t.calories)} / ${round(tg.calories)} kcal` });
+      const st = this.plugin.settings;
+      head.createDiv({
+        cls: 'mj-cal-detail-sum',
+        text: `${energyVal(t.calories, st)} / ${energyVal(tg.calories, st)} ${energyUnit(st)}`,
+      });
 
       const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
       const pair = (label, val, target) => {
@@ -2714,11 +2761,13 @@ class CalendarModal extends Modal {
     const head = view.createDiv({ cls: 'mj-trend-head' });
     const stat = (label, value, unit) => {
       const cell = head.createDiv({ cls: 'mj-trend-stat' });
-      cell.createDiv({ cls: 'mj-trend-stat-val', text: `${round(value)}${unit}` });
+      cell.createDiv({ cls: 'mj-trend-stat-val', text: `${value}${unit}` });
       cell.createDiv({ cls: 'mj-trend-stat-label', text: label });
     };
-    stat('平均', avg, meta.unit === 'kcal' ? '' : meta.unit);
-    stat('最高', peak, meta.unit === 'kcal' ? '' : meta.unit);
+    const isEnergy = this.metric === 'calories';
+    const eu = isEnergy ? ` ${energyUnit(this.plugin.settings)}` : meta.unit;
+    stat('平均', isEnergy ? energyVal(avg, this.plugin.settings) : round(avg), eu);
+    stat('最高', isEnergy ? energyVal(peak, this.plugin.settings) : round(peak), eu);
     stat('记录', recorded.length, ' 天');
 
     const W = 320;
@@ -2828,7 +2877,7 @@ class CalendarModal extends Modal {
         if (ds === todayStr) c.addClass('is-today');
         if (ds > todayStr) c.addClass('is-future');
         const mv = this.metricValue(ds);
-        c.title = mv != null ? `${ds}　${round(mv)} ${unit}` : `${ds}　无记录`;
+        c.title = mv != null ? `${ds}　${this.fmtMetric(mv)} ${unit}` : `${ds}　无记录`;
       }
     }
 
@@ -2937,7 +2986,7 @@ class MealDashboardView extends ItemView {
     // 四项指标：2×2 卡片（图标 + 单位 + 大数字 + 右侧小环）
     const stats = root.createDiv({ cls: 'mj-stats' });
     const statDefs = [
-      { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-good)', icon: 'flame' },
+      { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: energyUnit(cfg), color: 'var(--mj-good)', icon: 'flame', energy: true },
       { key: 'carb', label: '碳水', val: totals.carbs, target: tg.carbs, unit: 'g', color: 'var(--mj-c)', icon: 'wheat' },
       { key: 'prot', label: '蛋白', val: totals.protein, target: tg.protein, unit: 'g', color: 'var(--mj-p)', icon: 'drumstick' },
       { key: 'fat', label: '脂肪', val: totals.fat, target: tg.fat, unit: 'g', color: 'var(--mj-f)', icon: 'droplet' },
@@ -2956,16 +3005,20 @@ class MealDashboardView extends ItemView {
 
       const remain = Math.max(0, num(r.target) - num(r.val));
       const shown = this.remainMode ? remain : r.val;
+      const shownOut = r.energy ? energyVal(shown, cfg) : round(shown);
       const bodyEl = card.createDiv({ cls: 'mj-stat-body' });
       const figs = bodyEl.createDiv({ cls: 'mj-stat-figs' });
       figs.createDiv({ cls: 'mj-stat-unit', text: this.remainMode ? '剩余' : r.unit });
-      figs.createDiv({ cls: 'mj-stat-val', text: String(round(shown)) });
+      figs.createDiv({ cls: 'mj-stat-val', text: String(shownOut) });
+
+      const valText = r.energy ? energyText(r.val, cfg) : `${round(r.val)} ${r.unit}`;
+      const remainText = r.energy ? energyText(remain, cfg) : `${round(remain)} ${r.unit}`;
 
       card.setAttribute('role', 'button');
       card.setAttribute('tabindex', '0');
       card.title = this.remainMode
-        ? `已摄入 ${round(r.val)}，点一下看已摄入`
-        : `还差 ${round(remain)}，点一下看剩余`;
+        ? `已摄入 ${valText}，点一下看已摄入`
+        : `还差 ${remainText}，点一下看剩余`;
       const flip = () => {
         this.remainMode = !this.remainMode;
         this.render();
@@ -2981,8 +3034,10 @@ class MealDashboardView extends ItemView {
       const wrap = bodyEl.createDiv({ cls: 'mj-ring-wrap mj-ring-sm' });
       const svg = buildRingSvg(pct, r.color, null, animateRings);
       wrap.appendChild(svg);
-      const pctEl = wrap.createDiv({ cls: 'mj-ring-pct', text: `${pct}%` });
-      pctEl.style.color = r.color;
+      if (cfg.showPercent !== false) {
+        const pctEl = wrap.createDiv({ cls: 'mj-ring-pct', text: `${pct}%` });
+        pctEl.style.color = r.color;
+      }
     }
 
     // 进阶营养（可选）
@@ -3094,8 +3149,8 @@ class MealDashboardView extends ItemView {
           text: `C${round(e.carbs)} · P${round(e.protein)} · F${round(e.fat)}`,
         });
         const right = row.createDiv({ cls: 'mj-meal-cal' });
-        right.createDiv({ cls: 'mj-meal-cal-val', text: String(round(e.calories)) });
-        right.createDiv({ cls: 'mj-meal-cal-unit', text: 'kcal' });
+        right.createDiv({ cls: 'mj-meal-cal-val', text: String(energyVal(e.calories, cfg)) });
+        right.createDiv({ cls: 'mj-meal-cal-unit', text: energyUnit(cfg) });
         const editBtn = row.createEl('button', { cls: 'mj-meal-del mj-meal-edit' });
         setIcon(editBtn, 'pencil');
         editBtn.setAttribute('aria-label', `编辑 ${e.time || ''} 这条记录`);
@@ -3133,7 +3188,7 @@ class MealDashboardView extends ItemView {
       fill.style.height = `${Math.round((d.cal / maxCal) * 100)}%`;
       if (d.cal > tg.calories) fill.addClass('is-over');
       col.createDiv({ cls: 'mj-week-label', text: d.label });
-      col.title = `${d.ds}　${round(d.cal)} kcal`;
+      col.title = `${d.ds}　${energyText(d.cal, cfg)}`;
     }
   }
 }
@@ -3313,7 +3368,7 @@ class MealJournalSettingTab extends PluginSettingTab {
               const r = await callAI(this.plugin.settings, { caption: '一个鸡蛋', mealType: '早餐' });
               const ms = Date.now() - t0;
               const names = (r.items || []).map((i) => i.name).join('、') || '（未列出食物）';
-              const summary = `${names} ${round(r.calories)} kcal · C${round(r.carbs)} P${round(r.protein)} F${round(r.fat)}`;
+              const summary = `${names} ${energyText(r.calories, this.plugin.settings)} · C${round(r.carbs)} P${round(r.protein)} F${round(r.fat)}`;
               n.hide();
               notify(`连接正常（${ms}ms）\n${summary}`, 4000);
               setStatus(`✓ 正常 · ${ms}ms · ${summary}`, true);
@@ -3397,6 +3452,21 @@ class MealJournalSettingTab extends PluginSettingTab {
     /* ================= 2. 每日目标与追踪 ================= */
     containerEl.createEl('h3', { text: '每日目标与追踪' });
 
+    new Setting(containerEl)
+      .setName('能量单位')
+      .setDesc('只影响显示和输入，数据仍按 kcal 存。切到 kJ 后目标值会一起换算。')
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ kcal: 'kcal（千卡）', kj: 'kJ（千焦）' })
+          .setValue(s.energyUnit === 'kj' ? 'kj' : 'kcal')
+          .onChange(async (v) => {
+            s.energyUnit = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshDashboard();
+            this.display();
+          })
+      );
+
     const tgRow = new Setting(containerEl)
       .setName('每日目标')
       .setDesc('用于面板进度环与统计的分级。');
@@ -3408,6 +3478,7 @@ class MealJournalSettingTab extends PluginSettingTab {
       ['protein', '蛋白', 'g'],
       ['fat', '脂肪', 'g'],
     ]) {
+      const isEnergy = key === 'calories';
       const cell = tgBox.createDiv({ cls: 'mj-target-cell' });
       cell.createSpan({ cls: 'mj-target-label', text: label });
       const input = cell.createEl('input', {
@@ -3416,13 +3487,15 @@ class MealJournalSettingTab extends PluginSettingTab {
         cls: 'mj-target-input text-input',
         attr: { type: 'number', inputmode: 'numeric', min: '0' },
       });
-      input.value = String((s.targets && s.targets[key]) != null ? s.targets[key] : '');
+      const stored = s.targets && s.targets[key] != null ? num(s.targets[key]) : null;
+      input.value = stored == null ? '' : String(isEnergy ? energyVal(stored, s) : stored);
       input.addEventListener('change', async () => {
-        s.targets = Object.assign({}, s.targets, { [key]: Math.max(0, Number(input.value) || 0) });
+        const typed = Math.max(0, Number(input.value) || 0);
+        s.targets = Object.assign({}, s.targets, { [key]: isEnergy ? toKcal(typed, s) : typed });
         await this.plugin.saveSettings();
         this.plugin.refreshDashboard();
       });
-      cell.createSpan({ cls: 'mj-target-unit', text: unit });
+      cell.createSpan({ cls: 'mj-target-unit', text: isEnergy ? energyUnit(s) : unit });
     }
 
     new Setting(containerEl)
@@ -3483,7 +3556,7 @@ class MealJournalSettingTab extends PluginSettingTab {
     for (const t of tpls) {
       new Setting(containerEl)
         .setName(t.name)
-        .setDesc(`${round(sumTotals(t.items || []).calories)} kcal · ${(t.items || []).length} 样`)
+        .setDesc(`${energyText(sumTotals(t.items || []).calories, s)} · ${(t.items || []).length} 样`)
         .addButton((b) =>
           b.setButtonText('删除').onClick(async () => {
             s.templates = (s.templates || []).filter((x) => x.id !== t.id);
@@ -3495,6 +3568,40 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     /* ================= 3. 存储与外观 ================= */
     containerEl.createEl('h3', { text: '存储与外观' });
+
+    // 显示选项：都是渲染层的开关，不影响存储的数据
+    new Setting(containerEl)
+      .setName('显示进度百分比')
+      .setDesc('面板四项指标环中间的数字。')
+      .addToggle((t) =>
+        t.setValue(s.showPercent !== false).onChange(async (v) => {
+          s.showPercent = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshDashboard();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('显示 AI 建议')
+      .setDesc('笔记卡片里的提示条（💡）。')
+      .addToggle((t) =>
+        t.setValue(s.showTips !== false).onChange(async (v) => {
+          s.showTips = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshDashboard();
+        })
+      );
+
+    new Setting(containerEl)
+      .setName('显示备注')
+      .setDesc('笔记卡片里的灰色斜体备注。')
+      .addToggle((t) =>
+        t.setValue(s.showCaptions !== false).onChange(async (v) => {
+          s.showCaptions = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshDashboard();
+        })
+      );
 
     new Setting(containerEl)
       .setName('文件路径模板')
@@ -4025,7 +4132,7 @@ class MealJournalPlugin extends Plugin {
       this.app,
       {
         title: '删除这条记录？',
-        body: `${head} · ${round(entry.calories)} kcal\n${names || '（未识别食物）'}`,
+        body: `${head} · ${energyText(entry.calories, this.settings)}\n${names || '（未识别食物）'}`,
         cta: '删除',
       },
       this

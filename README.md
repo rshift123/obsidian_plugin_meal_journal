@@ -135,7 +135,7 @@ Four groups, with the low-frequency options folded away.
 | --- | --- |
 | AI recognition | Provider preset, API key, model, food dictionary (+ Base URL / image detail / JSON mode / extra prompt) |
 | Daily targets | Four targets, advanced nutrients, water and supplements, templates |
-| Storage and appearance | File path, save photos, UI scale (+ frontmatter, week start) |
+| Storage and appearance | File path, save photos, UI scale, **energy unit (kcal/kJ)**, display toggles (+ frontmatter, week start) |
 | Cloud inbox | WeChat / QQ relay, collapsed by default and safe to ignore |
 
 ### Cost
