@@ -2828,6 +2828,8 @@ class MealDashboardView extends ItemView {
     super(leaf);
     this.plugin = plugin;
     this.remainMode = false;
+    // 渲染代次：并发 render 时只有最后一次的结果能落到 DOM
+    this._renderGen = 0;
   }
 
   getViewType() {
@@ -2848,24 +2850,37 @@ class MealDashboardView extends ItemView {
 
   /** 加完水只更新条和数字，不重建面板（重建会打断进度条的过渡） */
   setWater(v) {
-    const target = num(this.plugin.settings.waterTarget) || 2000;
-    if (this._waterFill) {
-      const pct = target > 0 ? Math.min(100, (num(v) / target) * 100) : 0;
-      this._waterFill.style.width = `${pct.toFixed(1)}%`;
+    // 如果期间发生过整页重渲染，手里的节点已经脱离文档，
+    // 再改它的 width 是不会显示出来的 —— 这时直接重绘一次
+    if (!this._waterFill || !this._waterFill.isConnected) {
+      this.render();
+      return;
     }
+    const target = num(this.plugin.settings.waterTarget) || 2000;
+    const pct = target > 0 ? Math.min(100, (num(v) / target) * 100) : 0;
+    this._waterFill.style.width = `${pct.toFixed(1)}%`;
     if (this._waterNum) {
       this._waterNum.textContent = `${round(v)} / ${round(target)} ml`;
     }
   }
 
   async render() {
+    // 并发保护：读文件是异步的，期间可能又触发一次 render。
+    // 之前没有这道锁，两次渲染各自 empty 后各自 append，侧栏就会出现两份/三份重复内容。
+    const gen = ++this._renderGen;
     const root = this.contentEl;
     root.empty();
     root.addClass('mj-dash');
     applyScale(root, this.plugin.settings);
 
+    // 动画标记在同步段就置位：否则并发渲染都会判定自己是"首次"，点一次按钮四个环重播一遍
+    const animateRings = !this._ringsDone;
+    this._ringsDone = true;
+
     const today = moment().format('YYYY-MM-DD');
     const dayData = await readDayPayload(this.app, this.plugin, today);
+    if (gen !== this._renderGen) return;
+
     const entries = dayData.entries;
     const totals = sumTotals(entries);
     const tg = this.plugin.settings.targets;
@@ -2891,8 +2906,6 @@ class MealDashboardView extends ItemView {
 
     // 环形指标
     // 四项指标：2×2 卡片（图标 + 单位 + 大数字 + 右侧小环）
-    // 只有第一次渲染播环形动画；点饮水/补剂触发的是重渲染，不该再动
-    const animateRings = !this._ringsDone;
     const stats = root.createDiv({ cls: 'mj-stats' });
     const statDefs = [
       { key: 'cal', label: '热量', val: totals.calories, target: tg.calories, unit: 'kcal', color: 'var(--mj-good)', icon: 'flame' },
@@ -2987,7 +3000,9 @@ class MealDashboardView extends ItemView {
         this._habitChain = this._habitChain
           .then(() => this.plugin.bumpWater(ml))
           .then((v) => this.setWater(v))
-          .catch(() => {});
+          .catch((err) => {
+            notify('保存失败：' + (err && err.message ? err.message : err), 5000);
+          });
         return this._habitChain;
       };
       for (const ml of [200, 300, 500]) {
@@ -3012,6 +3027,10 @@ class MealDashboardView extends ItemView {
             this._habitChain = this._habitChain
               .then(() => this.plugin.toggleSupp(name))
               .then((onNow) => {
+                if (!chip.isConnected) {
+                  this.render();
+                  return;
+                }
                 chip.classList.toggle('is-on', !!onNow);
                 const ico = chip.querySelector('.mj-supp-ico');
                 if (ico) {
@@ -3020,13 +3039,13 @@ class MealDashboardView extends ItemView {
                   ensureIcon(ico, onNow ? 'check' : 'plus');
                 }
               })
-              .catch(() => {});
+              .catch((err) => {
+                notify('打卡失败：' + (err && err.message ? err.message : err), 5000);
+              });
           });
         }
       }
     }
-
-    this._ringsDone = true;
 
     // 今日餐次列表
     const listBox = root.createDiv({ cls: 'mj-meals' });
