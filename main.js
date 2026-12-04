@@ -137,6 +137,7 @@ const DEFAULT_SETTINGS = {
   relayToken: '',
   pollMinutes: 5,
   panelOpenedOnce: false,
+  panelRestored: false,
   seenIds: [],
 };
 
@@ -403,7 +404,7 @@ const ICON_FALLBACK = {
   flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '💧',
   sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
   droplets: '💧', check: '✓', leaf: '🌿', candy: '🍬', salt: '🧂',
-  'corner-right-up': '↱',
+  'corner-right-up': '↱', utensils: '🍴', 'layout-dashboard': '📊',
 };
 function ensureIcon(el, name) {
   const svg = el.querySelector && el.querySelector('svg');
@@ -3234,6 +3235,18 @@ class MealJournalSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     applyScale(containerEl, s);
 
+    // 面板找不回来是高频问题（重启 / 更新插件后右栏空了），
+    // 设置页首屏就给一个明确的入口，比命令面板好找。
+    new Setting(containerEl)
+      .setName('饮食面板')
+      .setDesc('面板固定在右侧边栏。如果被关掉了，点这里重新打开。')
+      .addButton((b) =>
+        b
+          .setButtonText('打开面板')
+          .setCta()
+          .onClick(() => this.plugin.activateView())
+      );
+
     /**
      * 折叠组：标题行本身就是一条原生 Setting，按钮在右侧，
      * 展开后的子项仍旧是原生 Setting —— 这样主题的卡片样式、字号、对齐全部沿用，
@@ -3821,12 +3834,13 @@ class MealJournalPlugin extends Plugin {
 
     const ribbonEl = this.addRibbonIcon('utensils', '记一餐', () => this.openCapture());
     // 图标 id 在个别 Obsidian 版本里可能不存在，setIcon 会留下一个空 <svg>，
-    // 表现就是「图标位置有个看不见的空档」。这里检查一下，空的就换成文字字形。
-    const ribbonSvg = ribbonEl && ribbonEl.querySelector('svg');
-    if (ribbonEl && (!ribbonSvg || !ribbonSvg.childElementCount)) {
-      ribbonEl.empty();
-      ribbonEl.createEl('span', { cls: 'mj-ribbon-glyph', text: '🍴' });
-    }
+    // 表现就是「图标位置有个看不见的空档」。ensureIcon 会兜底成文字字形。
+    ensureIcon(ribbonEl, 'utensils');
+
+    // 面板的固定入口。面板一旦被关掉，之前只能去命令面板找「打开饮食面板」，
+    // 大多数人根本想不到，于是就觉得「面板不见了」。给它一个常驻图标。
+    const dashEl = this.addRibbonIcon('layout-dashboard', '饮食面板', () => this.activateView());
+    ensureIcon(dashEl, 'layout-dashboard');
 
     this.addCommand({ id: 'capture', name: '记一餐（拍照/选图）', callback: () => this.openCapture() });
     this.addCommand({
@@ -3865,28 +3879,34 @@ class MealJournalPlugin extends Plugin {
       this.setupPolling();
       if (this.settings.relayUrl) this.pullInbox(false);
 
-      // 第一次启用时把面板打开一次。手机上左侧抽屉里的 ribbon 图标很容易被忽略，
-      // 自动开一次能让人知道东西装上了；只做一次，之后不再打扰。
-      if (!this.settings.panelOpenedOnce) {
+      // 面板自动打开一次：
+      //  - panelOpenedOnce：首次安装，手机上 ribbon 图标容易被忽略，自动开一次；
+      //  - panelRestored：0.12.1 之前 onunload 会 detach 面板，更新完就「不见了」，
+      //    这里做一次性恢复，之后就完全尊重用户自己的开关。
+      const hasLeaf = this.app.workspace.getLeavesOfType(VIEW_TYPE).length > 0;
+      const firstRun = !this.settings.panelOpenedOnce;
+      const needRestore = !this.settings.panelRestored;
+      if (!hasLeaf && (firstRun || needRestore)) {
         try {
           await this.activateView();
-          this.settings.panelOpenedOnce = true;
-          await this.saveSettings();
         } catch (e) {
           console.error('[meal-journal] 自动打开面板失败', e);
         }
+      }
+      if (firstRun || needRestore) {
+        this.settings.panelOpenedOnce = true;
+        this.settings.panelRestored = true;
+        await this.saveSettings();
       }
     });
   }
 
   onunload() {
     if (this.pollTimer) window.clearInterval(this.pollTimer);
-    // 卸载插件时把侧栏视图一并移除，否则会留下一个空白面板
-    try {
-      this.app.workspace.detachLeavesOfType(VIEW_TYPE);
-    } catch (e) {
-      /* ignore */
-    }
+    // 注意：这里不要 detachLeavesOfType。
+    // Obsidian 更新 / 重载插件时也会走 onunload，一 detach 用户放在右栏的
+    // 面板就被关掉了，而 panelOpenedOnce 早已是 true，不会再自动打开，
+    // 表现就是「更新完面板不见了」。视图的清理交给 registerView 自己处理。
   }
 
   async loadSettings() {
@@ -4148,13 +4168,24 @@ class MealJournalPlugin extends Plugin {
   async activateView() {
     const { workspace } = this.app;
     let leaf = workspace.getLeavesOfType(VIEW_TYPE)[0];
+    if (leaf && !(leaf.view instanceof MealDashboardView)) {
+      // 插件被更新过：leaf 还在，里面挂的却是上一份代码的旧视图
+      await leaf.setViewState({ type: VIEW_TYPE, active: true });
+    }
     if (!leaf) {
+      // 优先塞进右栏；右栏没有可用位置时退回主区新标签页
       leaf = workspace.getRightLeaf(false) || workspace.getLeaf(true);
       if (leaf) await leaf.setViewState({ type: VIEW_TYPE, active: true });
     }
     if (!leaf) {
       notify('无法打开面板，请先打开一个笔记');
       return;
+    }
+    // 右栏被折叠起来时，leaf 是存在的但用户看不见 —— 必须显式展开
+    try {
+      if (workspace.rightSplit && workspace.rightSplit.collapsed) workspace.rightSplit.expand();
+    } catch (e) {
+      /* 老版本没有 rightSplit，忽略 */
     }
     workspace.revealLeaf(leaf);
     if (leaf.view instanceof MealDashboardView) leaf.view.render();

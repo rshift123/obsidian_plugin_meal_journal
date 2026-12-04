@@ -3267,9 +3267,10 @@
   max-width: 100%;
   /* 从顶部留 20px 开始，高度占满剩余空间：输入区固定在屏幕上半部 */
   height: calc(100% - 20px);
-  margin-top: 20px;
   max-height: calc(100% - 20px);
-  margin: 0;
+  /* 这里只能写 margin-top。写成 margin: 0 会把上面那 20px 一起抹掉，
+     sheet 直接顶到状态栏，底部反而空出一条背景。 */
+  margin: 20px 0 0;
   border-radius: 20px 20px 0 0;
   background: var(--background-primary);
   display: flex;
@@ -3441,7 +3442,23 @@
   margin-bottom: 0;
 }
 
-/* 内容区底部留出键盘的高度，让底部按钮能被滚进可视区 */
+/* 按钮贴底。
+   以前这里塞了 40vh 的假键盘占位，结果内容不满一屏时按钮被顶到
+   屏幕中间偏上，下面还留一大片空白，看着像悬在半空。现在改成
+   flex 纵向布局 + 动作栏 margin-top:auto：内容不满一屏时按钮就贴在
+   sheet 底边（拇指够得到），内容超一屏时跟着内容一起滚。 */
 .is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal {
-  padding-bottom: calc(40vh + var(--mj-sp-5));
+  display: flex;
+  flex-direction: column;
+  padding-bottom: calc(var(--mj-sp-4) + env(safe-area-inset-bottom, 0px));
+}
+
+/* 子项不许被 flex 压缩，溢出就走滚动，别把内容挤扁 */
+.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal > * {
+  flex: 0 0 auto;
+}
+
+.is-mobile .modal-container.mj-vv-host .mj-capture .mj-modal > .mj-actions {
+  margin-top: auto;
+  padding-top: var(--mj-sp-4);
 }
