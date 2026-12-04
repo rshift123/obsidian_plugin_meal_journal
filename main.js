@@ -350,6 +350,19 @@ function weekDays(weekStart) {
   return out;
 }
 
+/** 比较两个 x.y.z 版本号，a > b 返回 1 */
+function compareVersion(a, b) {
+  const pa = String(a || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  const pb = String(b || '').replace(/^v/i, '').split('.').map((x) => parseInt(x, 10) || 0);
+  for (let i = 0; i < Math.max(pa.length, pb.length); i++) {
+    const x = pa[i] || 0;
+    const y = pb[i] || 0;
+    if (x > y) return 1;
+    if (x < y) return -1;
+  }
+  return 0;
+}
+
 function barLine(label, val, target, unit) {  const p = target > 0 ? Math.round((val / target) * 100) : 0;
   const filled = Math.max(0, Math.min(10, Math.round(p / 10)));
   const bar = '▰'.repeat(filled) + '▱'.repeat(10 - filled);
@@ -3603,10 +3616,46 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     });
 
-    containerEl.createEl('p', {
-      cls: 'mj-version',
-      text: `Meal Journal v${(this.plugin.manifest && this.plugin.manifest.version) || ''}`,
-    });
+    // 版本 + 检查更新。
+    // Obsidian 的政策明确禁止插件「安装或更新自己」（Install or update themselves），
+    // 所以这里只查 GitHub 上的版本号并给出指引，绝不下载、不覆盖任何文件。
+    const curVer = (this.plugin.manifest && this.plugin.manifest.version) || '';
+    new Setting(containerEl)
+      .setName('版本')
+      .setDesc(`Meal Journal v${curVer}`)
+      .addButton((btn) => {
+        btn.setButtonText('检查更新').onClick(async () => {
+          const hint = containerEl.querySelector('.mj-update-status');
+          const say = (txt, color) => {
+            if (!hint) return;
+            hint.textContent = txt;
+            hint.style.color = color || 'var(--text-muted)';
+          };
+          btn.setDisabled(true);
+          btn.setButtonText('检查中…');
+          say('正在查询 GitHub…');
+          try {
+            const res = await requestUrl({
+              url: 'https://api.github.com/repos/rshift123/obsidian_plugin_meal_journal/releases/latest',
+              headers: { Accept: 'application/vnd.github+json' },
+            });
+            const latest = String((res.json && res.json.tag_name) || '');
+            if (!latest) throw new Error('没有拿到版本号');
+            if (compareVersion(latest, curVer) > 0) {
+              say(`有新版本 ${latest}（当前 ${curVer}）。到「设置 → 第三方插件」点右上角检查更新即可。`, 'var(--color-orange)');
+            } else {
+              say(`已是最新（${curVer}）`, 'var(--color-green)');
+            }
+          } catch (e) {
+            say('查询失败：' + (e && e.message ? e.message : e), 'var(--color-red)');
+          } finally {
+            btn.setDisabled(false);
+            btn.setButtonText('检查更新');
+          }
+        });
+      });
+
+    containerEl.createEl('p', { cls: 'setting-item-description mj-update-status', text: '' });
   }
 }
 
