@@ -1123,25 +1123,41 @@ async function logFromTemplate(plugin, tpl, type) {
  * 用 MarkdownRenderChild：它的 onunload 在区块卸载时触发，正好用来清理。
  */
 class NoteHostMarker extends MarkdownRenderChild {
-  onload() {
+  /** 打类 + 隐藏标题。任一环节没就绪就返回 false，交给下面的重试 */
+  _hide() {
     try {
       const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
-      if (!host) return;
+      if (!host) return false;
       host.classList.add('mj-note-host');
-      // 直接写 inline style 隐藏标题：比靠 CSS 选择器可靠，
-      // 也不会被主题里优先级更高的规则压回去。
+
       const title = host.querySelector('.inline-title');
-      if (title) {
-        this._title = title;
-        this._prevDisplay = title.style.display;
-        title.style.display = 'none';
+      if (!title) return false;
+
+      // 切换阅读/编辑模式后标题元素会被重建，旧引用要还原再接管新的
+      if (this._title && this._title !== title) {
+        this._title.style.display = this._prevDisplay || '';
       }
+      this._title = title;
+      this._prevDisplay = title.style.display;
+      title.style.display = 'none';
+      return true;
     } catch (e) {
-      /* ignore */
+      return false;
     }
   }
 
+  onload() {
+    if (this._hide()) return;
+    // 标题有时比代码块晚一帧渲染，补两次尝试
+    this._timers = [
+      window.setTimeout(() => this._hide(), 60),
+      window.setTimeout(() => this._hide(), 300),
+    ];
+  }
+
   onunload() {
+    (this._timers || []).forEach((t) => window.clearTimeout(t));
+    this._timers = [];
     try {
       const host = this.containerEl.closest('.markdown-preview-view, .markdown-source-view');
       if (host) host.classList.remove('mj-note-host');

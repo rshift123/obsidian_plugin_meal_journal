@@ -2192,8 +2192,11 @@
 }
 
 /* 含 meal-log 卡片的笔记：隐藏顶部只有日期的内联标题。
-   由 JS（NoteHostMarker）直接设 inline style，不依赖 CSS 优先级，
-   也避免使用大范围的父子选择器（会导致样式重算）。 */
+   类由 NoteHostMarker 在代码块加载时加、卸载时移除。
+   这里保留一条 CSS 规则做兜底 —— 只靠 JS 的话，标题晚于代码块渲染就漏掉了。 */
+.mj-note-host .inline-title {
+  display: none;
+}
 
 /* 模型下拉：就地出现，带一段淡入上浮 */
 .mj-settings .mj-model-picker:empty {
