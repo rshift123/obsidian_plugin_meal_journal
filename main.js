@@ -2515,6 +2515,18 @@ class CaptureModal extends Modal {
     cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
     cap.addEventListener('input', () => this.syncPrimaryBtn());
 
+    /*
+     * 输入框必须排到常用食物前面。
+     * 常用食物的条数是浮动的 —— 存了五六个之后这一块会高出一大截，
+     * 把输入框顶到屏幕下半部分，键盘一弹就整块盖住。
+     * 移到餐次下面之后，它永远在上半屏，跟有没有常用食物无关。
+     */
+    try {
+      contentEl.insertBefore(capWrap, tplSec);
+    } catch (e) {
+      /* 万一节点已经被移除，保持原顺序即可 */
+    }
+
     // 6. 底部操作栏
     const actions = contentEl.createDiv({ cls: 'mj-actions' });
     const cancel = actions.createEl('button', { text: tr('取消', 'Cancel'), cls: 'mj-btn', attr: { type: 'button' } });
