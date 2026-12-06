@@ -1,6 +1,6 @@
 # Meal Journal
 
-Log meals from photos. An AI model estimates calories, carbs, protein and fat, then writes the result into that day's note as a rendered card — no separate app, no spreadsheet, everything stays in your vault.
+Log meals from photos inside Obsidian. An AI vision model breaks down dishes, estimates calories and macros, and renders warm editorial meal cards right inside that day's Markdown note — no external subscriptions, no cloud lock-in, everything stays in your vault.
 
 [English](README.md) | [中文](README.zh-CN.md)
 
@@ -10,39 +10,41 @@ Log meals from photos. An AI model estimates calories, carbs, protein and fat, t
 
 ## Installation
 
-**From the community directory** (recommended):
+**From the Obsidian Community Directory** (recommended):
 
 1. Settings → Community plugins → turn off Restricted mode
 2. Browse → search for **Meal Journal**
 3. Install, then enable
 
-Updates arrive together with your other community plugins.
-
-**Manually**: download `main.js`, `manifest.json` and `styles.css` from the [latest release](https://github.com/rshift123/obsidian_plugin_meal_journal/releases) and put them in `<vault>/.obsidian/plugins/meal-journal/`, then enable the plugin.
+**Manual installation**: download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/rshift123/obsidian_plugin_meal_journal/releases) into `<vault>/.obsidian/plugins/meal-journal/`, then enable the plugin.
 
 <details>
 <summary>Reaching the .obsidian folder on each platform</summary>
 
-- **Windows** — Explorer hides dot-folders by default; enable View → Hidden items
+- **Windows** — Explorer → View → enable *Hidden items*
 - **macOS** — press `Cmd + Shift + .` in Finder
-- **iOS** — use the Files app, or [Working Copy](https://workingcopy.app/)
-- **Android** — the vault is usually under `Documents/Obsidian/`; any file manager works
+- **iOS** — use the Files app or [Working Copy](https://workingcopy.app/)
+- **Android** — open `Documents/Obsidian/` with any file manager
 
 </details>
 
-**With BRAT** (if you want commits before they reach the directory): install BRAT, then add `rshift123/obsidian_plugin_meal_journal`. BRAT and the community directory install the same plugin ID — don't run both.
+**With BRAT**: add `rshift123/obsidian_plugin_meal_journal` in BRAT (avoid running BRAT and the community directory version simultaneously).
 
-### One step after installing
+### Quick setup
 
-Open Settings → Meal Journal → **AI recognition**:
+Open **Settings → Meal Journal → AI recognition**:
 
-1. Pick a provider from **Quick preset** — Zhipu GLM is free right now (`glm-4v-flash` costs nothing for input and output)
-2. Paste an **API key**
-3. Hit **Test connection**
+1. Pick a provider from **Quick preset** (e.g. OpenAI, Gemini, OpenRouter, Qwen VL, DeepSeek, or free Zhipu `glm-4v-flash`)
+2. Paste your **API key**
+3. Click **Test** to verify
 
-Any OpenAI-compatible endpoint works; the image must go to a vision-capable model.
+Any OpenAI-compatible vision endpoint works.
+
+---
 
 ## Screenshots
+
+Designed with a **Warm Botanical** editorial palette by default (soft paper surfaces, hairline borders, sage green & toasted wheat tones across both light and dark modes), with an option in Settings to follow your active Obsidian theme accent instead.
 
 <p align="center">
   <img src="assets/note.png" width="300" alt="Note card">
@@ -56,117 +58,72 @@ Any OpenAI-compatible endpoint works; the image must go to a vision-capable mode
   <img src="assets/trend.png" width="300" alt="Trend chart">
 </p>
 
+---
+
 ## Features
 
-### Logging a meal
+### 1. Photo capture, label reading & Plate preview
 
-- Click the Meal Journal icon in the left sidebar, or run the capture command from the command palette
-- Up to **4 photos per meal** — the prompt tells the model they are the same meal, so duplicates get merged
-- **Text-only entries work too**: "100 g mantou", "two eggs and a glass of milk"
-- **Nutrition labels are recognized**: if you photograph the back of a package, it reads the numbers off the label instead of guessing portion sizes
-- Say "this is for two people" and it divides by servings before recording
+- **Dedicated Camera & Gallery actions** — up to **4 photos per meal** (main dish + drink + nutrition facts label), automatically deduplicated as a single meal.
+- **Nutrition label OCR** — photographing a package's nutrition table reads exact per-serving/per-100g values rather than guessing.
+- **Text-only & shared portions** — type `"150g cooked rice and 2 eggs"` or mention `"shared between 2 people"` for automatic per-person scaling.
+- **Interactive Plate preview** — before writing to your note, AI results land in an inline **Plate staging area** where you can nudge individual item grams (`− / +`) with automatic proportional macro recalculation (can be toggled off in Settings for instant silent logging).
+- **iOS Shortcuts URI** — trigger `obsidian://meal-journal?action=capture` straight from Control Center or your Lock Screen.
 
-On iOS you can skip the sidebar entirely: the `obsidian://meal-journal?action=capture` URI opens the capture dialog, so a Shortcut can live on your lock screen or in Control Center.
+### 2. Smart Templates & Recent Frequent Meals
 
-### The note
+Log recurring breakfasts, shakes, or meal-prep combos in **zero tokens and zero model calls**:
 
-Each meal becomes a card: time, calories, photo thumbnails, per-item macro pills, an AI tip (💡), and your own note in grey italics. **Thumbnails open full screen** — tap anywhere or press Esc to close.
+- **Save anywhere** — click `☆` right on any rendered note card, or click *Save as template* while editing a meal.
+- **Auto-surfaced frequent meals & Copy Yesterday** — automatically surfaces recurring meals from your last 14 days alongside a one-tap **↺ Same as yesterday** button.
+- **Instant log vs. Multiplier staging** — tap `⚡` on a template chip to log `1x` immediately, or tap its name to load it into the Plate with **`0.5x / 1x / 1.5x / 2x` portion multipliers** — and even combine a template with newly snapped photos.
 
-Above the cards sits a dashboard: a large ring for today's calorie share, three bars for carbs, protein and fat. The ring animates from zero when the note opens.
+### 3. Editorial note cards
 
-### Sidebar dashboard
+- **Adaptive Bento photo grid** — 1 to 4 photos automatically arrange into wide 16:10 frames, split pairs, or magazine Bento grids. Clicking any photo opens a **multi-image lightbox** with `‹ / ›` keyboard/button navigation and dish captions.
+- **Direct card actions** — edit any meal (`✎`) or save it as a template (`☆`) directly from the rendered note card, including historical notes.
 
-- Four metric cards — icon, value, progress ring
-- **Tap a card** to switch between consumed and remaining, handy when you're filling the last gaps at night
-- Today's meals, each row with edit and delete
-- This week's calorie bars, today highlighted
+### 4. Sidebar dashboard & historical backfill
 
-### Water and supplements
+- **Flicker-free Consumed / Remaining toggle** — tap any of the 4 macro cards to smoothly transition rings in-place between consumed totals and remaining targets.
+- **Date switcher (`‹ / ›`)** — flip back to previous days right inside the sidebar to review or backfill missed meals.
+- **Water & supplement tracker** — `+200 / +300 / +500 ml` quick buttons with an **exact undo stack**, plus customizable supplement check-off pills.
+- **Weekly intake bars** — includes a horizontal dashed daily target line and tap-to-inspect daily totals.
 
-An extra card tracks water (`+200 / +300 / +500` buttons) and whatever supplements you list in settings — creatine, fish oil, vitamin D by default. Both are stored in the day's note and shown on the note card.
+### 5. Statistics (Calendar, 52-Week Heatmap & Interactive Trend Scrubber)
 
-### Statistics
+- **Month calendar** — highlights the 80%–108% golden target zone in calm sage green and marks over-target days with subtle amber borders rather than alarming red blocks. Tap a day to inspect, tap the summary box to open that day's note.
+- **Year view** — 52-week GitHub-style consistency heatmap.
+- **Interactive Trend scrubber** — 7 / 30 / 90 day curves where **unlogged days bridge cleanly with dashed lines** instead of dropping to zero. Drag or hover across the chart to scrub daily values and target deltas across `kcal / kJ`, macros, fiber, sodium, or water.
 
-- **Month view** — one month per screen, large cells. Shade reflects how far you are from the target; over-target days are deep purple. Tap a day to expand its full breakdown, tap again to jump to that note
-- **Year view** — a 52-week heatmap in the spirit of GitHub's contribution graph
-- **Trend** — 7 / 30 / 90 day line chart with a dashed target line; tap a point to read that day's value
-- Switchable between **calories, carbs, protein, fat and water** from the top-right menu
+### 6. Advanced nutrients & Personal Food Dictionary
 
-### Editing and deleting
-
-Every meal row ends with two buttons:
-
-- **Pencil** — edit the meal
-  - Change the **meal type** (breakfast / lunch / dinner / snack)
-  - Override calories, carbs, protein or fat by hand
-  - Add or remove photos, edit the note
-  - **Re-run recognition** uses the current photos and text; the result lands in the number fields first, so you can review before saving
-  - Save the meal as a template
-- **Trash** — delete it; the day's totals recalculate
-
-### Templates
-
-Save a meal you eat often, then write it in one tap — **no model call, no tokens**.
-
-- Save: edit a meal → *Save as template*
-- Use: open capture → *Templates* → pick one
-- Remove: Settings → templates list
-
-### Advanced nutrients
-
-Turn this on to also estimate **fiber, sugar, sodium, saturated fat and trans fat**. They cost a bit more output tokens; leave it off if you don't need them.
-
-### Personal food dictionary
-
-Point the plugin at a note (e.g. `MealLog/FoodDict.md`) and its content is appended to the prompt before every recognition. A plain table is easier to maintain than a long prompt in a settings textarea:
+- **Advanced nutrients** — optionally track **fiber, sugar, sodium, saturated fat, and trans fat**.
+- **Personal food dictionary** — point the plugin at a Markdown table note (e.g. `MealLog/FoodDict.md`) to ground AI estimates with exact numbers for your favorite brands and canteen dishes:
 
 ```markdown
 | Food | Serving | kcal | Carbs | Protein | Fat |
 | --- | --- | --- | --- | --- | --- |
-| Brand whey protein | 30 g | 120 | 3 | 24 | 2 |
+| Whey isolate | 30 g | 116 | 1 | 26 | 1 |
 | Canteen tomato beef | 1 portion | 420 | 18 | 26 | 26 |
 ```
 
-## Configuration
+---
 
-Four groups, with the low-frequency options folded away.
+## Note Format & Dataview
 
-| Group | What's inside |
-| --- | --- |
-| AI recognition | Provider preset, API key, model, food dictionary (+ Base URL / image detail / JSON mode / extra prompt) |
-| Daily targets | Four targets, advanced nutrients, water and supplements, templates |
-| Storage and appearance | File path, save photos, UI scale, **energy unit (kcal/kJ)**, display toggles (+ frontmatter, week start) |
-| Cloud inbox | WeChat / QQ relay, collapsed by default and safe to ignore |
-
-### Cost
-
-One meal is roughly 1500–2500 input tokens (1280 px image plus prompt) and 200–300 output tokens.
-
-| Model | Rough price | Three meals a day |
-| --- | --- | --- |
-| `glm-4v-flash` | free | 0 |
-| `deepseek-flash` | $0.15 / M input (off-peak) | a few cents a month |
-| `qwen-vl-plus` | ¥0.0015 / 1K tokens | ~¥0.5 a month |
-| `qwen-vl-max` | ¥0.003 / 1K tokens | ~¥1 a month |
-
-## Note format
-
-One file per day. The body holds a single `meal-log` code block; the card is drawn by the plugin at render time:
+One file per day containing a clean `meal-log` JSON code block rendered dynamically by the plugin:
 
 ````markdown
 # 2026-12-03
 
 ```meal-log
 {"v":2,"date":"2026-12-03","targets":{...},"entries":[...],
- "water":1250,"caffeine":0,"supps":{}}
+ "water":1250,"caffeine":0,"supps":{"Creatine":true}}
 ```
 ````
 
-- **To change a number, edit the JSON** — the card is derived from it
-- Frontmatter is not written by default, so notes stay clean. Enable *Write note properties* if you want Dataview to see the totals
-- Layout changes apply to **every past note** automatically, no migration needed
-
-With *Write note properties* on:
+Enable **Write note properties** under Storage advanced settings if you query logs with Dataview:
 
 ```dataview
 TABLE calories AS "kcal", protein_g AS "Protein", carbs_g AS "Carbs", fat_g AS "Fat"
@@ -176,30 +133,10 @@ SORT date DESC
 LIMIT 30
 ```
 
-## Limitations
+---
 
-1. **Estimates are estimates.** The model knows what the dish is, but portion size is where it drifts. The prompt forces it to break items down into unit weights, count them, and scale from per-100 g values — that curbs inflation but can't remove it. For more accuracy: include a reference object in the photo, state exact grams in the note, use the food dictionary, or just fix the numbers afterwards with the pencil button.
-2. **Multiple photos are for one meal**, up to four.
-3. **HEIC**: iPhone shoots HEIC by default and the WebView can't always decode it. If you see "image decode failed", switch the camera format to *Most Compatible*.
-4. **The API key lives in the vault's `data.json`.** If you sync that vault, the key goes with it — use a dedicated key with a spending limit.
-5. **Notes from older versions** used Markdown tables and don't convert automatically. Run *Rebuild all note cards* from the command palette (back up first).
+## Privacy & License
 
-## FAQ
+The plugin communicates solely with the model endpoint you configure (and optional self-hosted inbox relay if enabled). No telemetry, no analytics, no third-party servers.
 
-| Symptom | Cause |
-| --- | --- |
-| `401` / `invalid api key` | Wrong key, or a trailing space |
-| `model not found` | Model name doesn't match the provider — use *Fetch models* and pick one |
-| "Nothing written: AI decided this isn't a meal" | No food recognized. Reshoot, or describe what you ate |
-| "Image decode failed" | HEIC, see limitation 3 |
-| Dashboard numbers don't move | The note was edited by hand. Only the `meal-log` JSON is read |
-| No sidebar icon on mobile | It's in the left drawer — open the menu in the top-left |
-| Settings controls misaligned | Some themes restyle `.setting-item`. Try the default theme, or tell me which theme you use |
-
-## Privacy
-
-The plugin talks only to the model endpoint you configure. No telemetry, no analytics, no third-party servers.
-
-## License
-
-MIT
+Released under the [MIT License](LICENSE).
