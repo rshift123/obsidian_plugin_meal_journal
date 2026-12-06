@@ -4163,6 +4163,436 @@
   margin-top: var(--mj-sp-1);
 }
 
+/* ==================================================================
+ * Emoji 图标支持
+ * ================================================================== */
+
+.mj-emoji-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1.05em;
+  line-height: 1;
+  font-style: normal;
+  vertical-align: middle;
+}
+
+.mj-note .mj-note-macro-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  margin-right: 4px;
+  font-size: 0.95em;
+  line-height: 1;
+}
+
+/* ==================================================================
+ * 设置页顶部独立分页标签、免费食物库、个人档案与 AI 推荐目标
+ * ================================================================== */
+
+.mj-settings .mj-settings-top {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 14px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--mj-border);
+}
+
+.mj-settings .mj-settings-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mj-settings .mj-settings-tab {
+  min-height: 34px;
+  padding: 6px 13px;
+  border: 1px solid var(--mj-border-strong);
+  border-radius: 999px;
+  background: var(--mj-surface);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.16s ease, color 0.16s ease, border-color 0.16s ease;
+}
+
+.mj-settings .mj-settings-tab:hover {
+  background: var(--mj-fill);
+  color: var(--text-normal);
+}
+
+.mj-settings .mj-settings-tab.is-active {
+  border-color: var(--mj-good);
+  background: var(--mj-good);
+  color: #fff;
+}
+
+.mj-settings .mj-settings-dash-btn {
+  min-height: 32px;
+  padding: 5px 12px;
+  border: 1px solid var(--mj-border-strong);
+  border-radius: var(--mj-r-sm);
+  background: transparent;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mj-settings .mj-settings-dash-btn:hover {
+  background: var(--mj-fill);
+}
+
+.mj-settings .mj-free-db-card {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 12px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--mj-good) 24%, var(--mj-border));
+  border-radius: var(--mj-r-md);
+  background: color-mix(in srgb, var(--mj-good) 6%, var(--mj-surface));
+}
+
+.mj-settings .mj-free-db-row {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  font-size: var(--mj-fs-caption);
+  line-height: 1.5;
+  color: var(--text-normal);
+}
+
+.mj-settings .mj-free-db-badge {
+  flex: 0 0 auto;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: var(--mj-good);
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.mj-settings .mj-free-db-badge.is-net {
+  background: var(--mj-carbs);
+}
+
+.mj-settings .mj-profile-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+  width: 100%;
+}
+
+.mj-settings .mj-profile-sel {
+  width: 100%;
+  min-height: 32px;
+}
+
+.mj-settings .mj-ai-target-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 12px;
+  padding: 10px 14px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-md);
+  background: var(--mj-surface);
+}
+
+.mj-settings .mj-ai-target-reason {
+  flex: 1 1 220px;
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.45;
+}
+
+.mj-settings .mj-ai-target-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+/* ==================================================================
+ * 每日 AI 饮食总结卡片（面板 + 笔记）
+ * ================================================================== */
+
+.mj-dash .mj-summary-card,
+.mj-note .mj-note-summary {
+  margin-top: var(--mj-sp-3);
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--mj-good) 24%, var(--mj-border));
+  border-radius: var(--mj-r-md);
+  background: color-mix(in srgb, var(--mj-good) 6%, var(--mj-surface));
+}
+
+.mj-dash .mj-summary-head,
+.mj-note .mj-note-summary-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+}
+
+.mj-dash .mj-summary-title,
+.mj-note .mj-note-summary-title {
+  color: var(--mj-good);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 700;
+}
+
+.mj-dash .mj-summary-btn,
+.mj-note .mj-note-summary-btn {
+  padding: 3px 10px;
+  border: 1px solid var(--mj-border-strong);
+  border-radius: 999px;
+  background: var(--mj-surface);
+  color: var(--text-normal);
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mj-dash .mj-summary-btn:hover,
+.mj-note .mj-note-summary-btn:hover {
+  background: var(--mj-fill);
+}
+
+.mj-dash .mj-summary-body,
+.mj-note .mj-note-summary-body {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.6;
+}
+
+.mj-dash .mj-summary-empty {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.5;
+}
+
+/* ==================================================================
+ * 补剂月度圆点贴打卡卡片（Dot It 风格）
+ * ================================================================== */
+
+.mj-modal .mj-dotit-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: 4px;
+}
+
+.mj-modal .mj-dotit-card {
+  --dot-c: #4a7c59;
+  --dot-spine: #5b8f6b;
+  --dot-soft: color-mix(in srgb, var(--dot-c) 14%, transparent);
+  display: flex;
+  overflow: hidden;
+  border: 1px solid var(--mj-border);
+  border-radius: 16px;
+  background: var(--mj-surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.035);
+}
+
+.mj-modal .mj-dotit-sage { --dot-c: #3d6b53; --dot-spine: #4e8266; }
+.mj-modal .mj-dotit-sky { --dot-c: #4f7ea8; --dot-spine: #6393be; }
+.mj-modal .mj-dotit-rose { --dot-c: #c46b75; --dot-spine: #d4828b; }
+.mj-modal .mj-dotit-amber { --dot-c: #c28542; --dot-spine: #d49956; }
+.mj-modal .mj-dotit-plum { --dot-c: #8468a3; --dot-spine: #9a7fb8; }
+
+.mj-modal .mj-dotit-spine {
+  position: relative;
+  flex: 0 0 18px;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: space-between;
+  padding: 20px 0;
+  background: var(--dot-spine);
+}
+
+.mj-modal .mj-dotit-hole {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--mj-surface);
+  opacity: 0.92;
+}
+
+.mj-modal .mj-dotit-main {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 12px 14px 10px;
+}
+
+.mj-modal .mj-dotit-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mj-modal .mj-dotit-title {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 700;
+}
+
+.mj-modal .mj-dotit-count {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-dotit-row {
+  display: grid;
+  grid-template-columns: repeat(16, minmax(0, 1fr));
+  gap: 4px;
+  margin-bottom: 8px;
+}
+
+.mj-modal .mj-dotit-row.is-below {
+  margin-bottom: 6px;
+}
+
+.mj-modal .mj-dotit-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+
+.mj-modal .mj-dotit-num {
+  color: var(--text-faint);
+  font-size: 10px;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-dotit-cell.is-today .mj-dotit-num {
+  color: var(--text-normal);
+  font-weight: 800;
+}
+
+.mj-modal .mj-dotit-dot {
+  width: 18px;
+  height: 18px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 1.5px solid color-mix(in srgb, var(--dot-c) 32%, var(--mj-border-strong));
+  border-radius: 50%;
+  background: transparent;
+  box-shadow: none;
+  cursor: pointer;
+  transition: transform 0.14s ease, background-color 0.16s ease, border-color 0.16s ease;
+}
+
+.mj-modal .mj-dotit-dot:hover:not(:disabled) {
+  transform: scale(1.14);
+  border-color: var(--dot-c);
+}
+
+.mj-modal .mj-dotit-dot.is-on {
+  border-color: var(--dot-c);
+  background: var(--dot-c);
+}
+
+.mj-modal .mj-dotit-dot.is-today {
+  box-shadow: 0 0 0 2.5px var(--dot-soft);
+  border-color: var(--dot-c);
+}
+
+.mj-modal .mj-dotit-dot.is-future {
+  opacity: 0.32;
+  cursor: default;
+}
+
+.mj-modal .mj-dotit-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding-top: 6px;
+  border-top: 1px dashed var(--mj-border);
+}
+
+.mj-modal .mj-dotit-legend {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-faint);
+  font-size: 11px;
+}
+
+.mj-modal .mj-dotit-lg-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.mj-modal .mj-dotit-lg-dot {
+  display: inline-block;
+  width: 9px;
+  height: 9px;
+  border: 1.5px solid color-mix(in srgb, var(--dot-c) 45%, var(--mj-border-strong));
+  border-radius: 50%;
+}
+
+.mj-modal .mj-dotit-lg-dot.is-on {
+  border-color: var(--dot-c);
+  background: var(--dot-c);
+}
+
+.mj-modal .mj-dotit-today-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border: 1px solid var(--mj-border);
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.mj-modal .mj-dotit-today-btn:hover {
+  background: var(--mj-fill);
+}
+
+.mj-modal .mj-dotit-today-dot {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border: 1.5px solid var(--dot-c);
+  border-radius: 50%;
+}
+
+.mj-modal .mj-dotit-today-dot.is-on {
+  background: var(--dot-c);
+}
+
+@media (max-width: 560px) {
+  .mj-settings .mj-profile-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .mj-modal .mj-dotit-row {
+    grid-template-columns: repeat(8, minmax(0, 1fr));
+    gap: 6px;
+  }
+}
+
 /* 减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
   .mj-modal *,
