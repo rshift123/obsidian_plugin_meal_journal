@@ -3192,9 +3192,12 @@ class CalendarModal extends Modal {
     const PADX = 14;
     const PADY = 16;
     const target = this.metricTarget();
-    const maxV = Math.max(peak, target, 1) * 1.08;
+    const minRaw = recorded.length ? Math.min(...recorded.map((p) => p.v), target > 0 ? target : Infinity) : 0;
+    const minV = minRaw > 0 && Number.isFinite(minRaw) ? minRaw * 0.72 : 0;
+    const maxV = Math.max(peak, target, minV + 1, 1) * 1.06;
+    const spanV = Math.max(1, maxV - minV);
     const x = (i) => PADX + (i * (W - PADX * 2)) / Math.max(1, pts.length - 1);
-    const y = (v) => H - PADY - (Math.max(0, v) / maxV) * (H - PADY * 2);
+    const y = (v) => H - PADY - (Math.max(0, v - minV) / spanV) * (H - PADY * 2);
 
     const topBar = view.createDiv({ cls: 'mj-trend-bar-top' });
     this.trendLabelEl = topBar.createDiv({ cls: 'mj-trend-pick', text: '在图表上滑动查看每日数值' });
