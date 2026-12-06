@@ -1583,10 +1583,9 @@
 .mj-dash .mj-meal-row {
   position: relative;
   display: flex;
-  align-items: center;
-  gap: var(--mj-sp-3);
-  min-height: 56px;
-  padding: 11px var(--mj-sp-4);
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px var(--mj-sp-4);
   cursor: default;
 }
 
@@ -1604,9 +1603,26 @@
   display: none;
 }
 
-.mj-dash .mj-meal-left {
-  flex: 0 0 48px;
-  text-align: left;
+.mj-dash .mj-meal-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.mj-dash .mj-meal-meta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.mj-dash .mj-meal-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: var(--mj-fs-footnote);
+  line-height: 1;
 }
 
 .mj-dash .mj-meal-time {
@@ -1618,14 +1634,19 @@
 }
 
 .mj-dash .mj-meal-type {
-  margin-top: 3px;
-  color: var(--text-faint);
+  color: var(--text-muted);
   font-size: var(--mj-fs-caption);
   line-height: 1.2;
 }
 
+.mj-dash .mj-meal-top-right {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+  flex-shrink: 0;
+}
+
 .mj-dash .mj-meal-mid {
-  flex: 1 1 auto;
   min-width: 0;
 }
 
@@ -1634,40 +1655,50 @@
   color: var(--text-normal);
   font-size: var(--mj-fs-subhead);
   font-weight: 500;
-  line-height: 1.35;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
 .mj-dash .mj-meal-macros {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
-  margin-top: 3px;
+  gap: 10px;
+  margin-top: 4px;
   color: var(--text-muted);
   font-size: var(--mj-fs-caption);
-  line-height: 1.2;
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
+}
+
+.mj-dash .mj-meal-macro-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  white-space: nowrap;
 }
 
 .mj-dash .mj-macro-dot {
   display: inline-block;
   width: 6px;
   height: 6px;
-  margin-right: 3px;
   border-radius: 50%;
-  vertical-align: middle;
+  flex-shrink: 0;
 }
 
 .mj-dash .mj-meal-cal {
-  flex: 0 0 auto;
-  text-align: right;
+  display: inline-flex;
+  align-items: baseline;
+  gap: 3px;
+  margin-right: 4px;
+  white-space: nowrap;
 }
 
 .mj-dash .mj-meal-cal-val {
   color: var(--text-normal);
   font-size: var(--mj-fs-headline);
-  font-weight: 600;
+  font-weight: 700;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
 }
@@ -1683,10 +1714,9 @@
   flex: 0 0 auto;
   align-items: center;
   justify-content: center;
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   min-height: 0;
-  margin-left: 2px;
   padding: 0;
   border: none;
   border-radius: var(--mj-r-sm);

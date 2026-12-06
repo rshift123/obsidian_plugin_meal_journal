@@ -140,6 +140,7 @@ function buildMetrics(settings) {
   }
   if (settings.trackHabits) {
     list.push({ k: 'water', label: tr('饮水', 'Water'), unit: 'ml', icon: 'droplets' });
+    list.push({ k: 'supps', label: tr('补剂', 'Supps'), unit: tr('打卡', 'Check-in'), icon: 'pill' });
   }
   return list;
 }
@@ -602,12 +603,13 @@ const FOOD_EMOJI_ICONS = {
   leaf: '🥬',
   candy: '🍬',
   salt: '🧂',
+  pill: '💊',
 };
 
 const ICON_FALLBACK = {
   flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '🥑',
   sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
-  droplets: '💧', check: '✓', leaf: '🥬', candy: '🍬', salt: '🧂',
+  droplets: '💧', check: '✓', leaf: '🥬', candy: '🍬', salt: '🧂', pill: '💊',
   'corner-right-up': '↱', utensils: '🍴', 'layout-dashboard': '📊',
   bookmark: '☆', pencil: '✎', camera: '📷', image: '🖼️', 'scan-barcode': '▥',
   'trash-2': '🗑', plus: '+', 'calendar-days': '📅', 'chevron-down': '▾',
@@ -4169,12 +4171,15 @@ class CalendarModal extends Modal {
       ['month', tr('月历', 'Month')],
       ['year', tr('年度', 'Year')],
       ['trend', tr('趋势', 'Trend')],
-      ['supps', tr('补剂', 'Supps')],
     ];
     modes.forEach(([k, label], idx) => {
       const b = seg.createEl('button', { cls: 'mj-seg-btn', text: label });
       b.addEventListener('click', () => {
-        if (this.mode === k) return;
+        if (this.metric === 'supps' && k !== 'month') {
+          this.metric = 'calories';
+        } else if (this.mode === k && this.metric !== 'supps') {
+          return;
+        }
         this.mode = k;
         this._moveModeThumb(idx);
         this.render(0);
@@ -4263,10 +4268,11 @@ class CalendarModal extends Modal {
     this.renderNav();
 
     const view = document.createElement('div');
-    view.className = `mj-view mj-view-${this.mode}`;
-    if (this.mode === 'month') this.buildMonth(view);
+    const isSupps = this.metric === 'supps';
+    view.className = `mj-view mj-view-${isSupps ? 'supps' : this.mode}`;
+    if (isSupps) this.buildSupps(view);
+    else if (this.mode === 'month') this.buildMonth(view);
     else if (this.mode === 'year') this.buildYear(view);
-    else if (this.mode === 'supps') this.buildSupps(view);
     else this.buildTrend(view);
 
     if (!oldView || !oldView.parentNode) {
@@ -4275,7 +4281,7 @@ class CalendarModal extends Modal {
       return;
     }
 
-    const slide = (this.mode === 'month' || this.mode === 'supps') && (wasMonth || this.lastMode === 'supps') && (dir === 1 || dir === -1);
+    const slide = (this.mode === 'month' || isSupps) && wasMonth && (dir === 1 || dir === -1);
     body.style.height = `${prevH}px`;
     oldView.classList.add('mj-leaving');
     view.classList.add(slide ? (dir > 0 ? 'mj-from-right' : 'mj-from-left') : 'mj-fade');
@@ -4296,8 +4302,6 @@ class CalendarModal extends Modal {
   }
 
   updateMetricBtn() {
-    if (!this.metricBtn) return;
-    this.metricBtn.style.display = this.mode === 'supps' ? 'none' : '';
     if (!this.metricBtnIco) return;
     const m = (this.metrics || []).find((x) => x.k === this.metric) || this.metrics[0];
     this.metricBtnIco.empty();
@@ -4351,7 +4355,8 @@ class CalendarModal extends Modal {
   renderNav() {
     const nav = this.navEl;
     nav.empty();
-    if (this.mode === 'trend') {
+    const isSupps = this.metric === 'supps';
+    if (this.mode === 'trend' && !isSupps) {
       nav.style.display = 'none';
       return;
     }
@@ -4381,7 +4386,7 @@ class CalendarModal extends Modal {
       tr('下一年', 'Next year')
     );
 
-    if (this.mode === 'month' || this.mode === 'supps') {
+    if (this.mode === 'month' || isSupps) {
       group(
         () => {
           this.cursor = this.cursor.clone().subtract(1, 'months');
@@ -5179,9 +5184,36 @@ class MealDashboardView extends ItemView {
     } else {
       for (const e of [...entries].sort(byTime)) {
         const row = listBox.createDiv({ cls: 'mj-meal-row' });
-        const left = row.createDiv({ cls: 'mj-meal-left' });
-        left.createDiv({ cls: 'mj-meal-time', text: e.time || '--:--' });
-        left.createDiv({ cls: 'mj-meal-type', text: mealLabel(e.type) });
+
+        const top = row.createDiv({ cls: 'mj-meal-top' });
+        const meta = top.createDiv({ cls: 'mj-meal-meta' });
+        const iconName =
+          e.type === '早餐' ? 'sunrise' : e.type === '晚餐' ? 'moon' : e.type === '加餐' ? 'cookie' : 'sun';
+        const mIco = meta.createSpan({ cls: 'mj-meal-ico' });
+        iconTo(mIco, iconName);
+        meta.createSpan({ cls: 'mj-meal-time', text: e.time || '--:--' });
+        meta.createSpan({ cls: 'mj-meal-type', text: mealLabel(e.type) });
+
+        const topRight = top.createDiv({ cls: 'mj-meal-top-right' });
+        const calBox = topRight.createDiv({ cls: 'mj-meal-cal' });
+        calBox.createSpan({ cls: 'mj-meal-cal-val', text: String(energyVal(e.calories, cfg)) });
+        calBox.createSpan({ cls: 'mj-meal-cal-unit', text: energyUnit(cfg) });
+
+        const editBtn = topRight.createEl('button', { cls: 'mj-meal-del mj-meal-edit' });
+        iconTo(editBtn, 'pencil');
+        editBtn.setAttribute('aria-label', tr('编辑这条记录', 'Edit this entry'));
+        editBtn.addEventListener('click', (ev) => {
+          ev.stopPropagation();
+          this.plugin.askEdit(curDate, e);
+        });
+
+        const delBtn = topRight.createEl('button', { cls: 'mj-meal-del' });
+        iconTo(delBtn, 'trash-2');
+        delBtn.setAttribute('aria-label', tr('删除这条记录', 'Delete this entry'));
+        delBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          await this.plugin.askDelete(curDate, e);
+        });
 
         const mid = row.createDiv({ cls: 'mj-meal-mid' });
         const names = (e.items || []).map((i) => i.name).join(tr('、', ', ')) || tr('未识别', 'Unknown');
@@ -5193,31 +5225,11 @@ class MealDashboardView extends ItemView {
           ['var(--mj-p)', e.protein],
           ['var(--mj-f)', e.fat],
         ]) {
-          const sp = macRow.createSpan();
+          const sp = macRow.createSpan({ cls: 'mj-meal-macro-item' });
           const dot = sp.createSpan({ cls: 'mj-macro-dot' });
           dot.style.background = colorVar;
           sp.createSpan({ text: `${round(val)}g` });
         }
-
-        const right = row.createDiv({ cls: 'mj-meal-cal' });
-        right.createDiv({ cls: 'mj-meal-cal-val', text: String(energyVal(e.calories, cfg)) });
-        right.createDiv({ cls: 'mj-meal-cal-unit', text: energyUnit(cfg) });
-
-        const editBtn = row.createEl('button', { cls: 'mj-meal-del mj-meal-edit' });
-        iconTo(editBtn, 'pencil');
-        editBtn.setAttribute('aria-label', tr('编辑这条记录', 'Edit this entry'));
-        editBtn.addEventListener('click', (ev) => {
-          ev.stopPropagation();
-          this.plugin.askEdit(curDate, e);
-        });
-
-        const delBtn = row.createEl('button', { cls: 'mj-meal-del' });
-        iconTo(delBtn, 'trash-2');
-        delBtn.setAttribute('aria-label', tr('删除这条记录', 'Delete this entry'));
-        delBtn.addEventListener('click', async (ev) => {
-          ev.stopPropagation();
-          await this.plugin.askDelete(curDate, e);
-        });
       }
     }
 
