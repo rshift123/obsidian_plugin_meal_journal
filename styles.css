@@ -3178,84 +3178,83 @@
    大图灯箱（支持多图左右切换 + 菜名热量字幕条）
    ------------------------------------------------------------------ */
 
-.mj-modal.mj-lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 9999;
+/* ------------------------------------------------------------------
+   图片大图预览（Obsidian 原生 Modal）
+   ------------------------------------------------------------------
+   以前是挂在 body 上的自制浮层，不在弹窗栈里，安卓返回键要按两次。
+   现在交给 Modal：背景、Esc、返回键都由 Obsidian 处理，一次退出。
+   点图片不关闭 —— 想看清楚时不该被自己的手指关掉。
+*/
+
+.mj-lb-shell {
+  max-width: min(880px, 94vw);
+  padding: 0;
+  border: none;
+  border-radius: 12px;
+  background: transparent;
+  /* 用超大 box-shadow 把整个屏幕压暗：不接收点击，所以点周围空白
+     仍然落在 modal-container 上，由 Obsidian 关闭 */
+  box-shadow: 0 0 0 100vmax rgba(15, 14, 13, 0.86);
+  overflow: visible;
+}
+
+.mj-modal.mj-lb-content {
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: center;
-  gap: var(--mj-sp-3);
-  padding: var(--mj-sp-4);
+  gap: 10px;
+  padding: 0;
   border: none;
-  border-radius: 0;
-  background: rgba(15, 14, 13, 0.82);
-  backdrop-filter: blur(6px);
+  background: transparent;
   box-shadow: none;
-  overflow: hidden;
-  animation: mj-modal-in 160ms ease-out;
-  transition: opacity 130ms ease-out;
 }
 
-/* 关闭时先淡出再移除，避免"啪"地消失 */
-.mj-modal.mj-lightbox.is-closing {
-  opacity: 0;
-  pointer-events: none;
-}
-
-.mj-modal.mj-lightbox .mj-lb-stage {
-  position: relative;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  max-width: min(860px, 94vw);
-  max-height: 76vh;
-}
-
-.mj-modal.mj-lightbox img {
+.mj-lb-photo {
   display: block;
   max-width: 100%;
-  max-height: 76vh;
+  max-height: 74vh;
   border-radius: var(--mj-r-md);
   object-fit: contain;
-  cursor: zoom-out;
+  cursor: zoom-in;
+  user-select: none;
+  -webkit-user-drag: none;
 }
 
-.mj-modal.mj-lightbox .mj-lb-bar {
+.mj-lb-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--mj-sp-3);
-  width: min(520px, 92vw);
+  width: min(520px, 88vw);
   padding: 8px 14px;
   border-radius: var(--mj-r-full);
-  background: rgba(32, 30, 28, 0.88);
+  background: rgba(32, 30, 28, 0.9);
   border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #F4F1EA;
+  color: #f4f1ea;
   font-size: var(--mj-fs-caption);
 }
 
-.mj-modal.mj-lightbox .mj-lb-caption {
+.mj-lb-caption {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.mj-modal.mj-lightbox .mj-lb-nav {
+.mj-lb-nav {
   display: flex;
   align-items: center;
   gap: 6px;
   flex: 0 0 auto;
 }
 
-.mj-modal.mj-lightbox .mj-lb-btn {
+.mj-lb-btn {
   min-height: 26px;
   padding: 0 10px;
   border: 1px solid rgba(255, 255, 255, 0.18);
   border-radius: var(--mj-r-full);
   background: rgba(255, 255, 255, 0.08);
   color: #fff;
+  font-family: inherit;
   font-size: 12px;
   box-shadow: none;
   cursor: pointer;

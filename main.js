@@ -1757,8 +1757,94 @@ function playDetailIn(box) {
  * 多图预览灯箱：单例（已打开就不再叠第二层），点空白 / 按 Esc 一次就关。
  * 图片用背景图渲染，不会再被其它「图片放大」插件二次拦截。
  */
+/**
+ * 图片大图预览。
+ *
+ * 必须是真正的 Obsidian Modal，不能用挂在 body 上的自制浮层：
+ * 浮层不在弹窗栈里，安卓返回键 / Esc 第一次只会退出笔记视图，
+ * 用户得按两次才关得掉 —— 这就是「点两次退出」的真正原因。
+ * 做成 Modal 之后，返回键、Esc、点背景统一由 Obsidian 处理，一次就退。
+ */
+class ImageLightbox extends Modal {
+  constructor(app, urls, startIndex, caption) {
+    super(app);
+    this.urls = urls;
+    this.idx = Math.max(0, Math.min(urls.length - 1, startIndex || 0));
+    this.caption = caption || '';
+  }
+
+  onOpen() {
+    const { modalEl, contentEl } = this;
+    modalEl.addClass('mj-lb-shell');
+    contentEl.addClass('mj-modal');
+    contentEl.addClass('mj-lb-content');
+    contentEl.empty();
+
+    this.imgEl = contentEl.createEl('img', { cls: 'mj-lb-photo' });
+    this.imgEl.alt = this.caption || tr('餐食照片', 'Meal photo');
+
+    const bar = contentEl.createDiv({ cls: 'mj-lb-bar' });
+    this.capEl = bar.createSpan({ cls: 'mj-lb-caption' });
+    const nav = bar.createDiv({ cls: 'mj-lb-nav' });
+
+    if (this.urls.length > 1) {
+      const prev = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('‹ 上一张', '‹ Prev') });
+      prev.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.step(-1);
+      });
+      const next = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('下一张 ›', 'Next ›') });
+      next.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this.step(1);
+      });
+    }
+    const closeBtn = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('关闭', 'Close') });
+    closeBtn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      this.close();
+    });
+
+    /*
+     * 点图片不关闭。
+     * 之前是「点哪儿都关」，想凑近看清楚时手指一碰就没了，体感就是没有预览。
+     * 现在：单图点了不动，多图点了翻到下一张；关闭只认背景、关闭按钮和返回键。
+     */
+    this.imgEl.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (this.urls.length > 1) this.step(1);
+    });
+
+    this.keyHandler = (e) => {
+      if (this.urls.length < 2) return;
+      if (e.key === 'ArrowLeft') this.step(-1);
+      else if (e.key === 'ArrowRight') this.step(1);
+    };
+    document.addEventListener('keydown', this.keyHandler);
+
+    this.sync();
+  }
+
+  step(d) {
+    if (!this.urls.length) return;
+    this.idx = (this.idx + d + this.urls.length) % this.urls.length;
+    this.sync();
+  }
+
+  sync() {
+    const u = this.urls[this.idx];
+    if (u) this.imgEl.src = u;
+    const count = this.urls.length > 1 ? ` (${this.idx + 1}/${this.urls.length})` : '';
+    this.capEl.textContent = `${this.caption || tr('餐食照片', 'Meal photo')}${count}`;
+  }
+
+  onClose() {
+    if (this.keyHandler) document.removeEventListener('keydown', this.keyHandler);
+    this.contentEl.empty();
+  }
+}
+
 function openImagePreview(app, pathsOrSingle, startIndex, captionText) {
-  if (document.querySelector('.mj-lightbox')) return;
   const list = (Array.isArray(pathsOrSingle) ? pathsOrSingle : [pathsOrSingle]).filter(Boolean);
   const urls = [];
   for (const p of list) {
@@ -1770,104 +1856,7 @@ function openImagePreview(app, pathsOrSingle, startIndex, captionText) {
     }
   }
   if (!urls.length) return;
-
-  let idx = Math.max(0, Math.min(urls.length - 1, startIndex || 0));
-
-  const ov = document.createElement('div');
-  ov.className = 'mj-modal mj-lightbox';
-
-  const stage = document.createElement('div');
-  stage.className = 'mj-lb-img';
-  ov.appendChild(stage);
-
-  const bar = document.createElement('div');
-  bar.className = 'mj-lb-bar';
-  bar.addEventListener('click', (e) => e.stopPropagation());
-
-  const capEl = document.createElement('span');
-  capEl.className = 'mj-lb-caption';
-  bar.appendChild(capEl);
-
-  const nav = document.createElement('div');
-  nav.className = 'mj-lb-nav';
-  const mkBtn = (text, fn) => {
-    const b = document.createElement('button');
-    b.className = 'mj-lb-btn';
-    b.textContent = text;
-    b.addEventListener('click', (e) => {
-      e.stopPropagation();
-      fn();
-    });
-    nav.appendChild(b);
-    return b;
-  };
-  if (urls.length > 1) {
-    mkBtn(tr('‹ 上一张', '‹ Prev'), () => step(-1));
-    mkBtn(tr('下一张 ›', 'Next ›'), () => step(1));
-  }
-  mkBtn(tr('关闭', 'Close'), () => close());
-  bar.appendChild(nav);
-  ov.appendChild(bar);
-
-  const sync = () => {
-    setBgImage(stage, urls[idx]);
-    const countTxt = urls.length > 1 ? ` (${idx + 1}/${urls.length})` : '';
-    capEl.textContent = `${captionText || tr('餐食照片', 'Meal photo')}${countTxt}`;
-  };
-
-  const step = (d) => {
-    idx = (idx + d + urls.length) % urls.length;
-    sync();
-  };
-
-  let closed = false;
-  const close = () => {
-    if (closed) return;
-    closed = true;
-    document.removeEventListener('keydown', onKey, true);
-    try {
-      ov.classList.add('is-closing');
-    } catch (e) {
-      /* ignore */
-    }
-    setTimeout(() => {
-      if (ov.parentNode) ov.parentNode.removeChild(ov);
-    }, 130);
-  };
-
-  const onKey = (e) => {
-    if (e.key === 'Escape') {
-      e.preventDefault();
-      e.stopPropagation();
-      close();
-    } else if (e.key === 'ArrowLeft' && urls.length > 1) step(-1);
-    else if (e.key === 'ArrowRight' && urls.length > 1) step(1);
-  };
-
-  /*
-   * 关闭用 pointerdown，并且把事件截在这里。
-   *
-   * 之前用 click + 冒泡到 document，会和 Obsidian 自己的点击处理打架：
-   * 一次点击被两边都消费掉，用户体感就是「要退出两次」。
-   * pointerdown 比 click 早，也不受 touch 的 300ms 延迟影响；
-   * stopPropagation 保证这一下只作用在灯箱上，不会再穿透到下面的视图。
-   */
-  ov.addEventListener('pointerdown', (e) => {
-    e.stopPropagation();
-    if (e.target && e.target.closest && e.target.closest('.mj-lb-bar')) return;
-    close();
-  });
-
-  // 拦住可能冒泡到 document 的 click，避免 Obsidian 顺手关掉它自己的层
-  ov.addEventListener('click', (e) => {
-    e.stopPropagation();
-    if (e.target && e.target.closest && e.target.closest('.mj-lb-bar')) return;
-    close();
-  });
-
-  document.addEventListener('keydown', onKey, true);
-  sync();
-  document.body.appendChild(ov);
+  new ImageLightbox(app, urls, startIndex, captionText).open();
 }
 
 function renderNoteCards(el, data, plugin) {
