@@ -4148,6 +4148,7 @@ class CalendarModal extends Modal {
     this.mode = 'month';
     this.lastMode = 'month';
     this.metric = 'calories';
+    this.selectedSupp = 'all';
     this.range = 30;
     this.cursor = moment();
     this.selectedDs = '';
@@ -4175,11 +4176,7 @@ class CalendarModal extends Modal {
     modes.forEach(([k, label], idx) => {
       const b = seg.createEl('button', { cls: 'mj-seg-btn', text: label });
       b.addEventListener('click', () => {
-        if (this.metric === 'supps' && k !== 'month') {
-          this.metric = 'calories';
-        } else if (this.mode === k && this.metric !== 'supps') {
-          return;
-        }
+        if (this.mode === k) return;
         this.mode = k;
         this._moveModeThumb(idx);
         this.render(0);
@@ -4269,9 +4266,12 @@ class CalendarModal extends Modal {
 
     const view = document.createElement('div');
     const isSupps = this.metric === 'supps';
-    view.className = `mj-view mj-view-${isSupps ? 'supps' : this.mode}`;
-    if (isSupps) this.buildSupps(view);
-    else if (this.mode === 'month') this.buildMonth(view);
+    view.className = `mj-view mj-view-${isSupps ? 'supps-' + this.mode : this.mode}`;
+    if (isSupps) {
+      if (this.mode === 'year') this.buildSuppsYear(view);
+      else if (this.mode === 'trend') this.buildSuppsTrend(view);
+      else this.buildSupps(view);
+    } else if (this.mode === 'month') this.buildMonth(view);
     else if (this.mode === 'year') this.buildYear(view);
     else this.buildTrend(view);
 
@@ -4281,7 +4281,7 @@ class CalendarModal extends Modal {
       return;
     }
 
-    const slide = (this.mode === 'month' || isSupps) && wasMonth && (dir === 1 || dir === -1);
+    const slide = this.mode === 'month' && wasMonth && (dir === 1 || dir === -1);
     body.style.height = `${prevH}px`;
     oldView.classList.add('mj-leaving');
     view.classList.add(slide ? (dir > 0 ? 'mj-from-right' : 'mj-from-left') : 'mj-fade');
@@ -4355,8 +4355,7 @@ class CalendarModal extends Modal {
   renderNav() {
     const nav = this.navEl;
     nav.empty();
-    const isSupps = this.metric === 'supps';
-    if (this.mode === 'trend' && !isSupps) {
+    if (this.mode === 'trend') {
       nav.style.display = 'none';
       return;
     }
@@ -4386,7 +4385,7 @@ class CalendarModal extends Modal {
       tr('下一年', 'Next year')
     );
 
-    if (this.mode === 'month' || isSupps) {
+    if (this.mode === 'month') {
       group(
         () => {
           this.cursor = this.cursor.clone().subtract(1, 'months');
@@ -4778,9 +4777,30 @@ class CalendarModal extends Modal {
     legend.createSpan({ text: tr('略超', 'Over') });
   }
 
+  renderSuppPills(view, names) {
+    if (this.selectedSupp !== 'all' && names.indexOf(this.selectedSupp) < 0) {
+      this.selectedSupp = 'all';
+    }
+    const bar = view.createDiv({ cls: 'mj-supp-filter' });
+    const opts = [['all', tr('全部补剂', 'All')]].concat(names.map((n) => [n, n]));
+    for (const [k, label] of opts) {
+      const btn = bar.createEl('button', {
+        cls: `mj-supp-pill${this.selectedSupp === k ? ' is-active' : ''}`,
+        text: label,
+        attr: { type: 'button' },
+      });
+      btn.addEventListener('click', () => {
+        if (this.selectedSupp === k) return;
+        this.selectedSupp = k;
+        this.render(0);
+      });
+    }
+    return this.selectedSupp === 'all' ? names : [this.selectedSupp];
+  }
+
   buildSupps(view) {
-    const names = this.plugin.supplementNames();
-    if (!names.length) {
+    const allNames = this.plugin.supplementNames();
+    if (!allNames.length) {
       view.createDiv({
         cls: 'mj-empty',
         text: tr('还没有配置补剂清单，请前往「设置 → 饮食设置 → 补剂清单」添加。', 'No supplements configured yet. Add them in Settings → Diet → Supplements.'),
@@ -4788,6 +4808,7 @@ class CalendarModal extends Modal {
       return;
     }
 
+    const shownNames = this.renderSuppPills(view, allNames);
     const ym = this.cursor.format('YYYY-MM');
     const firstOfMonth = mdate(`${ym}-01`);
     const daysInMonth = firstOfMonth.daysInMonth();
@@ -4797,7 +4818,8 @@ class CalendarModal extends Modal {
 
     const list = view.createDiv({ cls: 'mj-dotit-list' });
 
-    names.forEach((suppName, idx) => {
+    shownNames.forEach((suppName) => {
+      const idx = Math.max(0, allNames.indexOf(suppName));
       const tone = tones[idx % tones.length];
       const card = list.createDiv({ cls: `mj-dotit-card mj-dotit-${tone}` });
 
@@ -4822,7 +4844,13 @@ class CalendarModal extends Modal {
       };
       const syncCount = () => {
         const c = countDays();
-        countEl.textContent = tr(`${c} 天`, `${c} ${c === 1 ? 'day' : 'days'}`);
+        countEl.textContent = tr(`✓ ${c} 天`, `✓ ${c} ${c === 1 ? 'day' : 'days'}`);
+      };
+
+      const paintDot = (btn, on, isFuture) => {
+        btn.toggleClass('is-on', !!on);
+        btn.toggleClass('is-missed', !on && !isFuture);
+        btn.textContent = isFuture ? '' : on ? '✓' : '×';
       };
 
       const toggleDate = async (ds, dotBtn) => {
@@ -4834,9 +4862,12 @@ class CalendarModal extends Modal {
           if (!this.data[ds].supps) this.data[ds].supps = {};
           this.data[ds].supps[suppName] = !!onNow;
           for (const ref of dotRefs) {
-            if (ref.ds === ds) ref.btn.toggleClass('is-on', !!onNow);
+            if (ref.ds === ds) paintDot(ref.btn, !!onNow, false);
           }
-          if (ds === todayStr && todayPillDot) todayPillDot.toggleClass('is-on', !!onNow);
+          if (ds === todayStr && todayPillDot) {
+            todayPillDot.toggleClass('is-on', !!onNow);
+            todayPillDot.textContent = onNow ? '✓' : '×';
+          }
           syncCount();
         } catch (err) {
           notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 4000);
@@ -4857,12 +4888,13 @@ class CalendarModal extends Modal {
           if (!numBelow) cell.createSpan({ cls: 'mj-dotit-num', text: String(d) });
 
           const dotBtn = cell.createEl('button', {
-            cls: `mj-dotit-dot${isOn ? ' is-on' : ''}${isToday ? ' is-today' : ''}${isFuture ? ' is-future' : ''}`,
+            cls: `mj-dotit-dot${isToday ? ' is-today' : ''}${isFuture ? ' is-future' : ''}`,
             attr: { type: 'button', 'aria-label': `${suppName} ${ds}` },
           });
+          paintDot(dotBtn, isOn, isFuture);
           dotBtn.title = isFuture
             ? ds
-            : `${ds} · ${isOn ? tr('已吃（点击取消）', 'Taken (click to undo)') : tr('未吃（点击打卡）', 'Not taken (click to check in)')}`;
+            : `${ds} · ${isOn ? tr('✓ 已吃（点击取消）', '✓ Taken (click to undo)') : tr('× 未吃（点击打卡）', '× Missed (click to check in)')}`;
           if (isFuture) dotBtn.disabled = true;
           else dotBtn.addEventListener('click', () => toggleDate(ds, dotBtn));
           dotRefs.push({ ds, btn: dotBtn });
@@ -4877,22 +4909,142 @@ class CalendarModal extends Modal {
       const foot = main.createDiv({ cls: 'mj-dotit-foot' });
       const legend = foot.createDiv({ cls: 'mj-dotit-legend' });
       const l1 = legend.createSpan({ cls: 'mj-dotit-lg-item' });
-      l1.createSpan({ cls: 'mj-dotit-lg-dot is-on' });
-      l1.createSpan({ text: tr('已打卡', 'Taken') });
+      l1.createSpan({ cls: 'mj-dotit-lg-dot is-on', text: '✓' });
+      l1.createSpan({ text: tr('已吃', 'Taken') });
       const l2 = legend.createSpan({ cls: 'mj-dotit-lg-item' });
-      l2.createSpan({ cls: 'mj-dotit-lg-dot' });
-      l2.createSpan({ text: tr('未打卡', 'Missed') });
+      l2.createSpan({ cls: 'mj-dotit-lg-dot', text: '×' });
+      l2.createSpan({ text: tr('未吃', 'Missed') });
 
       let todayPillDot = null;
       if (isCurrentMonth) {
         const todayOn = !!(this.data[todayStr] && this.data[todayStr].supps && this.data[todayStr].supps[suppName]);
         const todayBtn = foot.createEl('button', { cls: 'mj-dotit-today-btn', attr: { type: 'button' } });
         todayBtn.createSpan({ text: tr('今日', 'Today') });
-        todayPillDot = todayBtn.createSpan({ cls: `mj-dotit-today-dot${todayOn ? ' is-on' : ''}` });
+        todayPillDot = todayBtn.createSpan({
+          cls: `mj-dotit-today-dot${todayOn ? ' is-on' : ''}`,
+          text: todayOn ? '✓' : '×',
+        });
         todayBtn.addEventListener('click', () => toggleDate(todayStr, todayBtn));
       }
 
       syncCount();
+    });
+  }
+
+  buildSuppsYear(view) {
+    const allNames = this.plugin.supplementNames();
+    if (!allNames.length) {
+      view.createDiv({
+        cls: 'mj-empty',
+        text: tr('还没有配置补剂清单，请前往「设置 → 饮食设置 → 补剂清单」添加。', 'No supplements configured yet.'),
+      });
+      return;
+    }
+    const shownNames = this.renderSuppPills(view, allNames);
+    const year = this.cursor.year();
+    const todayStr = moment().format('YYYY-MM-DD');
+    const tones = ['sage', 'sky', 'rose', 'amber', 'plum'];
+    const list = view.createDiv({ cls: 'mj-dotit-list' });
+
+    shownNames.forEach((suppName) => {
+      const idx = Math.max(0, allNames.indexOf(suppName));
+      const card = list.createDiv({ cls: `mj-dotit-card mj-dotit-${tones[idx % tones.length]}` });
+      const spine = card.createDiv({ cls: 'mj-dotit-spine' });
+      spine.createSpan({ cls: 'mj-dotit-hole' });
+      spine.createSpan({ cls: 'mj-dotit-hole' });
+
+      const main = card.createDiv({ cls: 'mj-dotit-main' });
+      let yearTaken = 0;
+      const monthRows = [];
+      for (let m = 1; m <= 12; m++) {
+        const ym = `${year}-${pad2(m)}`;
+        const dim = mdate(`${ym}-01`).daysInMonth();
+        let taken = 0;
+        let elapsed = 0;
+        for (let d = 1; d <= dim; d++) {
+          const ds = `${ym}-${pad2(d)}`;
+          if (ds > todayStr) continue;
+          elapsed++;
+          const row = this.data[ds];
+          if (row && row.supps && row.supps[suppName]) taken++;
+        }
+        yearTaken += taken;
+        monthRows.push({ m, taken, elapsed, dim });
+      }
+
+      const head = main.createDiv({ cls: 'mj-dotit-head' });
+      head.createSpan({ cls: 'mj-dotit-title', text: suppName });
+      head.createSpan({ cls: 'mj-dotit-count', text: tr(`全年 ✓ ${yearTaken} 天`, `${yearTaken} days in ${year}`) });
+
+      const grid = main.createDiv({ cls: 'mj-dotit-year-grid' });
+      for (const mr of monthRows) {
+        const cell = grid.createDiv({ cls: 'mj-dotit-ym-cell' });
+        cell.createDiv({ cls: 'mj-dotit-ym-lbl', text: tr(`${mr.m}月`, MON_EN[mr.m - 1]) });
+        const pct = mr.elapsed > 0 ? Math.round((mr.taken / mr.elapsed) * 100) : 0;
+        const bar = cell.createDiv({ cls: 'mj-dotit-ym-bar' });
+        const fill = bar.createDiv({ cls: 'mj-dotit-ym-fill' });
+        fill.style.width = `${pct}%`;
+        cell.createDiv({ cls: 'mj-dotit-ym-val', text: mr.elapsed > 0 ? `✓ ${mr.taken}/${mr.elapsed}` : '—' });
+      }
+    });
+  }
+
+  buildSuppsTrend(view) {
+    const allNames = this.plugin.supplementNames();
+    if (!allNames.length) {
+      view.createDiv({
+        cls: 'mj-empty',
+        text: tr('还没有配置补剂清单，请前往「设置 → 饮食设置 → 补剂清单」添加。', 'No supplements configured yet.'),
+      });
+      return;
+    }
+    const shownNames = this.renderSuppPills(view, allNames);
+    const today = moment();
+    const tones = ['sage', 'sky', 'rose', 'amber', 'plum'];
+    const list = view.createDiv({ cls: 'mj-dotit-list' });
+
+    shownNames.forEach((suppName) => {
+      const idx = Math.max(0, allNames.indexOf(suppName));
+      const card = list.createDiv({ cls: `mj-dotit-card mj-dotit-${tones[idx % tones.length]}` });
+      const spine = card.createDiv({ cls: 'mj-dotit-spine' });
+      spine.createSpan({ cls: 'mj-dotit-hole' });
+      spine.createSpan({ cls: 'mj-dotit-hole' });
+
+      const main = card.createDiv({ cls: 'mj-dotit-main' });
+      let taken30 = 0;
+      let streak = 0;
+      let streakBroken = false;
+      const recent14 = [];
+
+      for (let i = 0; i < 30; i++) {
+        const ds = today.clone().subtract(i, 'days').format('YYYY-MM-DD');
+        const on = !!(this.data[ds] && this.data[ds].supps && this.data[ds].supps[suppName]);
+        if (on) taken30++;
+        if (!streakBroken) {
+          if (on) streak++;
+          else if (i > 0) streakBroken = true;
+        }
+        if (i < 14) recent14.unshift({ ds, day: Number(ds.slice(8, 10)), on });
+      }
+
+      const pct = Math.round((taken30 / 30) * 100);
+      const head = main.createDiv({ cls: 'mj-dotit-head' });
+      head.createSpan({ cls: 'mj-dotit-title', text: suppName });
+      head.createSpan({
+        cls: 'mj-dotit-count',
+        text: tr(`近 30 天 ✓ ${taken30}/30（${pct}%）· 连续 ${streak} 天`, `30d ✓ ${taken30}/30 (${pct}%) · ${streak}d streak`),
+      });
+
+      const rowEl = main.createDiv({ cls: 'mj-dotit-row mj-dotit-row-14' });
+      for (const item of recent14) {
+        const cell = rowEl.createDiv({ cls: 'mj-dotit-cell' });
+        cell.createSpan({ cls: 'mj-dotit-num', text: String(item.day) });
+        const dot = cell.createSpan({
+          cls: `mj-dotit-dot${item.on ? ' is-on' : ' is-missed'}`,
+          text: item.on ? '✓' : '×',
+        });
+        dot.title = `${item.ds} · ${item.on ? tr('✓ 已吃', '✓ Taken') : tr('× 未吃', '× Missed')}`;
+      }
     });
   }
 
