@@ -74,6 +74,10 @@ const WD_EN = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const WD_EN_1 = ['S', 'M', 'T', 'W', 'T', 'F', 'S'];
 const MON_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
 
+function pad2(n) {
+  return String(Math.floor(Math.abs(Number(n) || 0))).padStart(2, '0');
+}
+
 function mdate(ds) {
   return moment(ds, 'YYYY-MM-DD');
 }
@@ -1306,7 +1310,7 @@ async function suggestTargetsByAI(settings) {
     '你是一位专业注册营养师。根据用户档案，给出合理的每日热量(kcal)与三大营养素(克)目标。只输出 JSON，不要 Markdown 代码块：{"calories":2000,"carbs":220,"protein":130,"fat":65,"reason":"30字以内的中文或英文理由"}。';
   const userMsg = `${ctx || '通用健康成年人'}\n请按${LANG === 'en' ? '英文' : '中文'}输出 reason。`;
   const raw = await postChat(settings, sys, userMsg);
-  const parsed = extractJSON(raw);
+  const parsed = extractJson(raw);
   const fallback = calcRecommendedTargets(settings.userProfile);
   const calories = Math.max(1000, Math.min(6000, round(num(parsed.calories) || fallback.calories)));
   const carbs = Math.max(40, Math.min(900, round(num(parsed.carbs) || fallback.carbs)));
@@ -1347,7 +1351,7 @@ async function generateDailySummaryText(settings, dateStr, dayData) {
     .join('\n');
   const raw = await postChat(settings, sys, userMsg);
   try {
-    const j = extractJSON(raw);
+    const j = extractJson(raw);
     if (j && j.summary) return oneLine(j.summary);
   } catch (e) {
     /* fallback to plain text */
@@ -4869,6 +4873,7 @@ class CalendarModal extends Modal {
             todayPillDot.textContent = onNow ? '✓' : '×';
           }
           syncCount();
+          this.plugin.refreshDashboard();
         } catch (err) {
           notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 4000);
         } finally {
