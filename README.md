@@ -1,20 +1,30 @@
 # Meal Journal
 
-Log meals from photos inside Obsidian. An AI vision model breaks down dishes, estimates calories and macros, and renders warm editorial meal cards right inside that day's Markdown note — no external subscriptions, no cloud lock-in, everything stays in your vault.
+A lightweight, local-first AI meal tracking plugin for **Obsidian** (Desktop & Mobile). Snap a meal photo, scan a barcode, or tap a favorite — AI breaks down dishes, estimates calories & macros, and renders warm editorial meal cards right inside your daily Markdown note.
 
 [English](README.md) | [中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="assets/note.png" width="330" alt="A meal log note with cards">
+  <img src="assets/showcase-dashboard.png" width="320" alt="Mobile Dashboard in iPhone frame">
+  &nbsp;&nbsp;
+  <img src="assets/showcase-snap.png" width="320" alt="AI Photo Recognition & Favorites">
 </p>
+
+<p align="center">
+  <img src="assets/showcase-note.png" width="320" alt="Auto-generated Daily Markdown Note">
+  &nbsp;&nbsp;
+  <img src="assets/showcase-stats.png" width="320" alt="Calendar Heatmap & Trend Analytics">
+</p>
+
+---
 
 ## Installation
 
 **From the Obsidian Community Directory** (recommended):
 
-1. Settings → Community plugins → turn off Restricted mode
-2. Browse → search for **Meal Journal**
-3. Install, then enable
+1. **Settings → Community plugins** → turn off Restricted mode
+2. Click **Browse** → search for **Meal Journal**
+3. Click **Install**, then **Enable**
 
 **Manual installation**: download `main.js`, `manifest.json`, and `styles.css` from the [latest release](https://github.com/rshift123/obsidian_plugin_meal_journal/releases) into `<vault>/.obsidian/plugins/meal-journal/`, then enable the plugin.
 
@@ -30,83 +40,61 @@ Log meals from photos inside Obsidian. An AI vision model breaks down dishes, es
 
 **With BRAT**: add `rshift123/obsidian_plugin_meal_journal` in BRAT (avoid running BRAT and the community directory version simultaneously).
 
-### Quick setup
+---
 
-Open **Settings → Meal Journal → AI recognition**:
+## Quick Setup (3 Minutes)
 
-1. Pick a provider from **Quick preset** (e.g. OpenAI, Gemini, OpenRouter, Qwen VL, DeepSeek, or free Zhipu `glm-4v-flash`)
-2. Paste your **API key**
-3. Click **Test** to verify
+Open **Settings → Meal Journal → 🤖 AI**:
 
-Any OpenAI-compatible vision endpoint works.
+1. Pick a provider from **Quick preset** (14 built-in providers including OpenAI, Google Gemini, OpenRouter, Alibaba Qwen VL, SiliconFlow, DeepSeek, and free Zhipu `glm-4v-flash`)
+2. Paste your **API key** (BYOK — stored locally in your vault, direct to provider)
+3. Click **Fetch models** (if needed) and **Test** to verify
+
+> **Recommended Vault Setting (Attachment Folder):**
+> To keep meal photos tidy instead of cluttering your vault root, open Obsidian **Settings → Files and links → Default location for new attachments** and choose *In the folder specified below* (e.g. `Attachments/Meals`) or *In subfolder under current folder*.
 
 ---
 
-## Screenshots
+## Key Features
 
-Designed with a **Warm Botanical** editorial palette by default (soft paper surfaces, hairline borders, sage green & toasted wheat tones across both light and dark modes), with an option in Settings to follow your active Obsidian theme accent instead.
+### 1. Snap, Type, or Scan Barcodes (Built-in Free Nutrition Databases)
 
-<p align="center">
-  <img src="assets/note.png" width="300" alt="Note card">
-  &nbsp;&nbsp;
-  <img src="assets/panel.png" width="300" alt="Sidebar dashboard">
-</p>
+- **Multi-photo AI recognition** — snap or pick up to **4 photos per meal** (main dish + drink + nutrition label), automatically deduplicated as one meal.
+- **Built-in free nutrition databases (No extra API key needed)**:
+  - **Built-in single-ingredient reference table (Offline, Free)** — 59 staple ingredients cross-check AI estimates and auto-correct >25% drift.
+  - **Open Food Facts barcode lookup (Online, Free & Keyless)** — scan or enter packaged food barcodes for exact per-100g nutrition facts.
+  - **Personal Food Dictionary** — point to a Markdown table note (e.g. `MealLog/FoodDict.md`) for your exact favorite brands & canteen meals.
+- **Editable Plate preview** — review and directly edit item grams or calories before saving, or turn off preview for instant logging.
+- **iOS Shortcuts URI** — trigger `obsidian://meal-journal?action=capture` or `obsidian://meal-journal?action=barcode` straight from Control Center or Lock Screen.
 
-<p align="center">
-  <img src="assets/calendar.png" width="300" alt="Calendar statistics">
-  &nbsp;&nbsp;
-  <img src="assets/trend.png" width="300" alt="Trend chart">
-</p>
+### 2. Personal Profile, AI-Recommended Targets & Automatic 24:00 Daily Summary
 
----
+- **Structured personal profile** — select your goal (Fat loss / Muscle gain / Maintain / Healthy eating), gender, height, weight, age, activity level, and diet preferences/restrictions.
+- **Custom vs. AI / Formula targets** — enter targets manually, calculate scientifically from your profile, or click **✨ Ask AI** for tailored daily calorie & macro goals.
+- **Per-meal AI advice toggle** — optionally receive short, profile-aware tips under each meal.
+- **Automatic 24:00 daily AI summary** — automatically reviews your full day of eating after midnight (or on next launch) and saves a concise summary card into that day's note; also triggerable manually anytime.
 
-## Features
+### 3. Favorite Food Templates (Zero Tokens, 1-Tap Logging)
 
-### 1. Photo capture, label reading & Plate preview
+- Save recurring breakfasts, coffees, or protein shakes ahead of time via **+ New**, barcode scan, AI estimate, or clicking `☆` on any meal card.
+- Tap `⚡` to log `1x` instantly with **zero API calls**, or tap the template name to adjust **`0.5x / 1x / 1.5x / 2x` multipliers** in the Plate.
 
-- **Dedicated Camera & Gallery actions** — up to **4 photos per meal** (main dish + drink + nutrition facts label), automatically deduplicated as a single meal.
-- **Nutrition label OCR** — photographing a package's nutrition table reads exact per-serving/per-100g values rather than guessing.
-- **Text-only & shared portions** — type `"150g cooked rice and 2 eggs"` or mention `"shared between 2 people"` for automatic per-person scaling.
-- **Interactive Plate preview** — before writing to your note, AI results land in an inline **Plate staging area** where you can nudge individual item grams (`− / +`) with automatic proportional macro recalculation (can be toggled off in Settings for instant silent logging).
-- **iOS Shortcuts URI** — trigger `obsidian://meal-journal?action=capture` straight from Control Center or your Lock Screen.
+### 4. Editorial Markdown Notes & Live Folder Layout Switcher
 
-### 2. Smart Templates & Recent Frequent Meals
+- **Warm Botanical cards + Emoji icons** — crisp calorie ring, macro bars, Bento photo grids with 1-tap full-screen lightbox, and Emoji (or minimal line) icons across light & dark themes.
+- **Live bidirectional folder switcher** — switch freely between **`Year / Month`** (`MealLog/2026/12/2026-12-06.md`), **`Year`**, **`Flat`**, or **`Custom`** anytime; existing notes move automatically with links updated and empty folders cleaned up.
+- **Newest-first `00-Index.md`** — automatically maintains a reverse-chronological index inside each folder with today pinned at the top.
 
-Log recurring breakfasts, shakes, or meal-prep combos in **zero tokens and zero model calls**:
+### 5. Statistics: Calendar, Heatmap, Trend Scrubber & Dot-It Supplement Tracker
 
-- **Save anywhere** — click `☆` right on any rendered note card, or click *Save as template* while editing a meal.
-- **Auto-surfaced frequent meals & Copy Yesterday** — automatically surfaces recurring meals from your last 14 days alongside a one-tap **↺ Same as yesterday** button.
-- **Instant log vs. Multiplier staging** — tap `⚡` on a template chip to log `1x` immediately, or tap its name to load it into the Plate with **`0.5x / 1x / 1.5x / 2x` portion multipliers** — and even combine a template with newly snapped photos.
+- **Month calendar & 52-week heatmap** — highlights the 80%–108% target zone in calm sage green; tap any day to inspect or jump to its note.
+- **Interactive Trend scrubber** — 7 / 30 / 90 day curves with dashed gap bridging across unlogged days.
+- **Dot-It `✓ / ×` Supplement Check-in Cards** — pick **💊 Supps** from the top-right metric menu to filter by supplement (`All | Creatine | Fish oil | Vitamin D...`) and view or toggle monthly `✓ / ×` dot-sticker cards, yearly progress, and 30-day streaks.
 
-### 3. Editorial note cards
+### 6. Clean 4-Tab Settings & Full Bilingual UI
 
-- **Adaptive Bento photo grid** — 1 to 4 photos automatically arrange into wide 16:10 frames, split pairs, or magazine Bento grids. Clicking any photo opens a **multi-image lightbox** with `‹ / ›` keyboard/button navigation and dish captions.
-- **Direct card actions** — edit any meal (`✎`) or save it as a template (`☆`) directly from the rendered note card, including historical notes.
-
-### 4. Sidebar dashboard & historical backfill
-
-- **Flicker-free Consumed / Remaining toggle** — tap any of the 4 macro cards to smoothly transition rings in-place between consumed totals and remaining targets.
-- **Date switcher (`‹ / ›`)** — flip back to previous days right inside the sidebar to review or backfill missed meals.
-- **Water & supplement tracker** — `+200 / +300 / +500 ml` quick buttons with an **exact undo stack**, plus customizable supplement check-off pills.
-- **Weekly intake bars** — includes a horizontal dashed daily target line and tap-to-inspect daily totals.
-
-### 5. Statistics (Calendar, 52-Week Heatmap & Interactive Trend Scrubber)
-
-- **Month calendar** — highlights the 80%–108% golden target zone in calm sage green and marks over-target days with subtle amber borders rather than alarming red blocks. Tap a day to inspect, tap the summary box to open that day's note.
-- **Year view** — 52-week GitHub-style consistency heatmap.
-- **Interactive Trend scrubber** — 7 / 30 / 90 day curves where **unlogged days bridge cleanly with dashed lines** instead of dropping to zero. Drag or hover across the chart to scrub daily values and target deltas across `kcal / kJ`, macros, fiber, sodium, or water.
-
-### 6. Advanced nutrients & Personal Food Dictionary
-
-- **Advanced nutrients** — optionally track **fiber, sugar, sodium, saturated fat, and trans fat**.
-- **Personal food dictionary** — point the plugin at a Markdown table note (e.g. `MealLog/FoodDict.md`) to ground AI estimates with exact numbers for your favorite brands and canteen dishes:
-
-```markdown
-| Food | Serving | kcal | Carbs | Protein | Fat |
-| --- | --- | --- | --- | --- | --- |
-| Whey isolate | 30 g | 116 | 1 | 26 | 1 |
-| Canteen tomato beef | 1 portion | 420 | 18 | 26 | 26 |
-```
+- Organized into four focused tabs: **🤖 AI**, **🥗 Diet**, **📁 Files**, and **🎨 Display**.
+- Full **English / 简体中文** interface switching, adjustable UI scale (`0.9x` – `1.3x`), and **Warm Botanical** or **Follow Obsidian Theme** styling.
 
 ---
 
@@ -115,15 +103,15 @@ Log recurring breakfasts, shakes, or meal-prep combos in **zero tokens and zero 
 One file per day containing a clean `meal-log` JSON code block rendered dynamically by the plugin:
 
 ````markdown
-# 2026-12-03
+# 2026-12-06
 
 ```meal-log
-{"v":2,"date":"2026-12-03","targets":{...},"entries":[...],
- "water":1250,"caffeine":0,"supps":{"Creatine":true}}
+{"v":2,"date":"2026-12-06","targets":{...},"entries":[...],
+ "water":1500,"caffeine":0,"supps":{"Vitamin D":true},"summary":"..."}
 ```
 ````
 
-Enable **Write note properties** under Storage advanced settings if you query logs with Dataview:
+Enable **Write note properties** under **Files → Advanced storage & indexing** if you query logs with Dataview:
 
 ```dataview
 TABLE calories AS "kcal", protein_g AS "Protein", carbs_g AS "Carbs", fat_g AS "Fat"
@@ -137,6 +125,6 @@ LIMIT 30
 
 ## Privacy & License
 
-The plugin communicates solely with the model endpoint you configure (and optional self-hosted inbox relay if enabled). No telemetry, no analytics, no third-party servers.
+The plugin communicates solely with the AI endpoint you configure (plus optional free Open Food Facts lookups when you use barcode scanning). No telemetry, no analytics, no third-party tracking.
 
 Released under the [MIT License](LICENSE).
