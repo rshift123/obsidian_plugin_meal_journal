@@ -5,15 +5,15 @@ A lightweight, local-first AI meal tracking plugin for **Obsidian** (Desktop & M
 [English](README.md) | [中文](README.zh-CN.md)
 
 <p align="center">
-  <img src="assets/showcase-dashboard.png" width="320" alt="Mobile Dashboard in iPhone frame">
+  <img src="assets/showcase-dashboard-en.png" width="320" alt="Mobile Dashboard in iPhone frame">
   &nbsp;&nbsp;
-  <img src="assets/showcase-snap.png" width="320" alt="AI Photo Recognition & Favorites">
+  <img src="assets/showcase-snap-en.png" width="320" alt="AI Photo Recognition & Favorites">
 </p>
 
 <p align="center">
-  <img src="assets/showcase-note.png" width="320" alt="Auto-generated Daily Markdown Note">
+  <img src="assets/showcase-note-en.png" width="320" alt="Auto-generated Daily Markdown Note">
   &nbsp;&nbsp;
-  <img src="assets/showcase-stats.png" width="320" alt="Calendar Heatmap & Trend Analytics">
+  <img src="assets/showcase-stats-en.png" width="320" alt="Calendar Heatmap, Trends & Supplement Check-in">
 </p>
 
 ---
