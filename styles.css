@@ -192,7 +192,8 @@
   background: var(--mj-card);
   border: 1px solid var(--mj-border);
   box-shadow: 0 1px 3px rgba(0, 0, 0, 0.07);
-  transition: transform 210ms var(--mj-ease-slide);
+  transition: transform 230ms var(--mj-ease-slide);
+  will-change: transform;
   pointer-events: none;
   z-index: 0;
 }
@@ -211,9 +212,13 @@
   font-size: var(--mj-fs-footnote);
   font-weight: 600;
   line-height: 1;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
   box-shadow: none;
   cursor: pointer;
-  transition: color 160ms ease;
+  /* 文字颜色与白色底块同一时长、同一曲线，视觉上是一起滑过去的 */
+  transition: color 230ms var(--mj-ease-slide);
 }
 
 .mj-modal .mj-seg-btn {
@@ -250,9 +255,9 @@
    录入与编辑弹窗
    ------------------------------------------------------------------ */
 
+/* 不再叠加自定义进场动画：Obsidian 自带的弹窗动画已经足够，两层叠在一起就是「闪一下」 */
 .mj-modal-shell {
   max-width: min(540px, 92vw);
-  animation: mj-modal-in 180ms ease-out;
 }
 
 @keyframes mj-modal-in {
@@ -310,45 +315,94 @@
   transform: scale(0.97);
 }
 
-/* 横向快捷模板与最近常吃胶囊条 */
+/* 常用食物：标题 + 横向胶囊条（弹窗与面板共用） */
 .mj-modal .mj-tpl-section {
   margin-bottom: var(--mj-sp-3);
+  padding: 10px 12px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-lg);
+  background: var(--mj-card);
+}
+
+.mj-modal .mj-tpl-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 2px 8px;
+  margin-bottom: 8px;
+}
+
+.mj-modal .mj-tpl-title {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
 }
 
 .mj-modal .mj-tpl-hint {
-  margin-bottom: 6px;
   color: var(--text-faint);
   font-size: var(--mj-fs-caption);
   line-height: 1.3;
 }
 
-.mj-modal .mj-tpl-strip {
+:is(.mj-modal, .mj-dash) .mj-tpl-strip {
   display: flex;
   gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
+  scrollbar-width: none;
 }
 
-.mj-modal .mj-tpl-strip::-webkit-scrollbar {
+:is(.mj-modal, .mj-dash) .mj-tpl-strip::-webkit-scrollbar {
   display: none;
 }
 
-.mj-modal .mj-tpl-pill {
+:is(.mj-modal, .mj-dash) .mj-tpl-pill {
   display: inline-flex;
   flex: 0 0 auto;
   align-items: stretch;
+  max-width: 78%;
   border: 1px solid var(--mj-border);
   border-radius: var(--mj-r-full);
   background: var(--mj-subtle);
   overflow: hidden;
 }
 
-.mj-modal .mj-tpl-pill-main {
+:is(.mj-modal, .mj-dash) .mj-tpl-pill.is-recent {
+  border-style: dashed;
+  background: transparent;
+}
+
+:is(.mj-modal, .mj-dash) .mj-tpl-pill-name {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+:is(.mj-modal, .mj-dash) .mj-tpl-new {
+  flex: 0 0 auto;
+  min-height: 30px;
+  padding: 0 12px;
+  border: 1px dashed var(--mj-accent-mid);
+  border-radius: var(--mj-r-full);
+  background: var(--mj-accent-soft);
+  color: var(--mj-accent);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  white-space: nowrap;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+:is(.mj-modal, .mj-dash) .mj-tpl-pill-main {
   display: inline-flex;
   align-items: center;
   gap: 5px;
   min-height: 30px;
   padding: 0 10px 0 12px;
+  min-width: 0;
   border: none;
   background: transparent;
   color: var(--text-normal);
@@ -359,12 +413,13 @@
   cursor: pointer;
 }
 
-.mj-modal .mj-tpl-pill-kcal {
+:is(.mj-modal, .mj-dash) .mj-tpl-pill-kcal {
+  flex: 0 0 auto;
   color: var(--text-muted);
   font-variant-numeric: tabular-nums;
 }
 
-.mj-modal .mj-tpl-pill-zap {
+:is(.mj-modal, .mj-dash) .mj-tpl-pill-zap {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -381,8 +436,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) {
-  .mj-modal .mj-tpl-pill-main:hover,
-  .mj-modal .mj-tpl-pill-zap:hover {
+  :is(.mj-modal, .mj-dash) .mj-tpl-pill-main:hover,
+  :is(.mj-modal, .mj-dash) .mj-tpl-pill-zap:hover {
     background: var(--mj-accent-soft);
   }
 }
@@ -411,8 +466,20 @@
 
 .mj-modal .mj-drop-btns {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: var(--mj-sp-2);
+}
+
+.mj-modal .mj-drop-btns.mj-bc-btns {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  margin-bottom: var(--mj-sp-3);
+}
+
+.mj-modal .mj-drop-action-label {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .mj-modal .mj-drop-action {
@@ -463,8 +530,15 @@
 }
 
 .mj-modal .mj-drop.is-picked .mj-drop-action {
-  min-height: 40px;
+  min-height: 44px;
   flex-direction: row;
+  gap: 5px;
+  padding: 6px;
+}
+
+.mj-modal .mj-drop.is-picked .mj-drop-action-ico svg {
+  width: 16px;
+  height: 16px;
 }
 
 .mj-modal .mj-hidden-input {
@@ -871,7 +945,115 @@
    ------------------------------------------------------------------ */
 
 .mj-dash {
+  position: relative;
   padding: var(--mj-sp-2) var(--mj-sp-1) var(--mj-sp-8);
+}
+
+/* ------------------------------------------------------------------
+   切天：新内容从箭头方向滑进来，旧内容往反方向滑走
+   ------------------------------------------------------------------
+   JS 里加了 mj-day-in-next / mj-day-out-prev 这些类，但样式一直没写，
+   所以之前点箭头是「啪」地整块换掉。这里补上。
+   旧块用 absolute 叠在上面淡出，新块在原位滑入，两者不互相挤。
+*/
+.mj-dash .mj-dash-frame {
+  position: relative;
+}
+
+.mj-dash .mj-dash-body {
+  position: relative;
+}
+
+.mj-dash .mj-dash-body.mj-day-leaving {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.mj-dash .mj-dash-body.mj-day-in-next {
+  animation: mj-day-in-next 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mj-dash .mj-dash-body.mj-day-in-prev {
+  animation: mj-day-in-prev 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mj-dash .mj-dash-body.mj-day-out-next {
+  animation: mj-day-out-next 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+.mj-dash .mj-dash-body.mj-day-out-prev {
+  animation: mj-day-out-prev 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mj-day-in-next {
+  from {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mj-day-in-prev {
+  from {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes mj-day-out-next {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(-26px);
+  }
+}
+
+@keyframes mj-day-out-prev {
+  from {
+    opacity: 1;
+    transform: none;
+  }
+  to {
+    opacity: 0;
+    transform: translateX(26px);
+  }
+}
+
+/* 日期文字单独一个轻微的位移，跟内容滑动同向，读起来更连贯 */
+.mj-dash .mj-dash-day.mj-title-swap {
+  animation: mj-title-swap 300ms cubic-bezier(0.22, 1, 0.36, 1) both;
+}
+
+@keyframes mj-title-swap {
+  from {
+    opacity: 0.35;
+    transform: translateY(-3px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .mj-dash .mj-dash-body,
+  .mj-dash .mj-dash-day.mj-title-swap {
+    animation: none !important;
+  }
 }
 
 .mj-dash .mj-dash-head {
@@ -3013,6 +3195,13 @@
   box-shadow: none;
   overflow: hidden;
   animation: mj-modal-in 160ms ease-out;
+  transition: opacity 130ms ease-out;
+}
+
+/* 关闭时先淡出再移除，避免"啪"地消失 */
+.mj-modal.mj-lightbox.is-closing {
+  opacity: 0;
+  pointer-events: none;
 }
 
 .mj-modal.mj-lightbox .mj-lb-stage {
@@ -3416,6 +3605,355 @@
     width: 40px;
     height: 40px;
   }
+}
+
+/* ==================================================================
+   餐盘 / 常用食物 / 模板编辑器 / 条码
+   ==================================================================
+   这几块是 0.13.0 新加的功能，DOM 里用了新类名但样式一直没跟上，
+   表现就是「输入框是浏览器裸样式、卡片没有边框」。这里补齐。
+*/
+
+/* ---- 弹窗里的说明文字 ---- */
+.mj-modal .mj-modal-hint {
+  margin: 0 0 var(--mj-sp-3);
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.5;
+}
+
+/* ---- 克数 / 热量输入框 ---- */
+.mj-modal .mj-plate-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  padding: 0 8px;
+  height: 32px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-full);
+  background: var(--mj-subtle);
+  transition: border-color var(--mj-dur-out) var(--mj-ease-out),
+    background-color var(--mj-dur-out) var(--mj-ease-out);
+}
+
+.mj-modal .mj-plate-field:focus-within {
+  border-color: var(--mj-accent);
+  background: var(--mj-card);
+}
+
+.mj-modal .mj-plate-input {
+  width: 54px;
+  height: 100%;
+  padding: 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  text-align: right;
+  box-shadow: none;
+  outline: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.mj-modal .mj-plate-input::-webkit-outer-spin-button,
+.mj-modal .mj-plate-input::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mj-modal .mj-plate-unit {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--mj-scale));
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.mj-modal .mj-plate-colhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 2px var(--mj-sp-1);
+  color: var(--text-faint);
+  font-size: calc(11px * var(--mj-scale));
+  font-weight: 600;
+  letter-spacing: 0.02em;
+}
+
+/* ---- 面板：常用食物卡片 ---- */
+.mj-dash .mj-quick {
+  margin: var(--mj-sp-2) 0 var(--mj-sp-3);
+  padding: var(--mj-sp-3);
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-lg);
+  background: var(--mj-card);
+  box-shadow: var(--mj-shadow);
+}
+
+.mj-dash .mj-quick-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-2);
+}
+
+.mj-dash .mj-quick-title {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+}
+
+.mj-dash .mj-quick-ico {
+  display: flex;
+  align-items: center;
+  color: var(--mj-accent);
+}
+
+.mj-dash .mj-quick-ico svg {
+  width: 14px;
+  height: 14px;
+}
+
+.mj-dash .mj-quick-add {
+  flex: 0 0 auto;
+  height: 26px;
+  padding: 0 10px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--mj-accent);
+  font-family: inherit;
+  font-size: calc(12px * var(--mj-scale));
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-dash .mj-quick-empty {
+  padding: var(--mj-sp-1) 0 var(--mj-sp-1);
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.5;
+}
+
+/* 面板里的胶囊条没有外层 padding，贴着卡片走 */
+.mj-dash .mj-quick .mj-tpl-strip {
+  margin: 0 -2px;
+}
+
+/* ---- 模板编辑器 ---- */
+.mj-modal .mj-te-top {
+  display: grid;
+  grid-template-columns: 1fr 132px;
+  gap: var(--mj-sp-2);
+  margin-bottom: var(--mj-sp-3);
+}
+
+.mj-modal .mj-te-field {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+}
+
+.mj-modal .mj-te-label {
+  color: var(--text-faint);
+  font-size: calc(11px * var(--mj-scale));
+  font-weight: 600;
+}
+
+.mj-modal .mj-te-input,
+.mj-modal .mj-te-select {
+  width: 100%;
+  height: 36px;
+  padding: 0 var(--mj-sp-3);
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-md);
+  background: var(--mj-subtle);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-subhead);
+  box-shadow: none;
+}
+
+.mj-modal .mj-te-input:focus,
+.mj-modal .mj-te-select:focus {
+  border-color: var(--mj-accent);
+  outline: none;
+}
+
+.mj-modal .mj-te-listhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: var(--mj-sp-2) 0 var(--mj-sp-1);
+  color: var(--text-faint);
+  font-size: calc(11px * var(--mj-scale));
+  font-weight: 600;
+}
+
+.mj-modal .mj-te-list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mj-sp-2);
+}
+
+.mj-modal .mj-te-item {
+  padding: var(--mj-sp-2);
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-md);
+  background: var(--mj-subtle);
+}
+
+.mj-modal .mj-te-line1 {
+  display: flex;
+  align-items: center;
+  gap: var(--mj-sp-2);
+}
+
+.mj-modal .mj-te-line1 .mj-te-input {
+  flex: 1 1 auto;
+  height: 32px;
+  padding: 0 10px;
+  background: var(--mj-card);
+  font-size: var(--mj-fs-footnote);
+}
+
+.mj-modal .mj-te-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 6px;
+}
+
+.mj-modal .mj-te-cell {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+}
+
+.mj-modal .mj-te-cell-label {
+  color: var(--text-faint);
+  font-size: calc(10px * var(--mj-scale));
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.mj-modal .mj-te-num {
+  width: 100%;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-sm);
+  background: var(--mj-card);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  text-align: right;
+  box-shadow: none;
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
+.mj-modal .mj-te-num::-webkit-outer-spin-button,
+.mj-modal .mj-te-num::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.mj-modal .mj-te-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--mj-sp-2);
+  margin-top: var(--mj-sp-2);
+}
+
+.mj-modal .mj-te-tool {
+  height: 32px;
+  padding: 0 12px;
+  border: 1px dashed var(--mj-border);
+  border-radius: var(--mj-r-full);
+  background: transparent;
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-modal .mj-te-ai {
+  display: flex;
+  gap: var(--mj-sp-2);
+  margin-top: var(--mj-sp-2);
+}
+
+.mj-modal .mj-te-ai .mj-te-input {
+  flex: 1 1 auto;
+}
+
+.mj-modal .mj-te-total {
+  margin-left: auto;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+}
+
+.mj-modal .mj-btn-ghost-danger {
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-red);
+}
+
+/* ---- 条码弹窗 ---- */
+.mj-modal .mj-bc-status {
+  margin: var(--mj-sp-2) 0;
+  color: var(--text-muted);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.5;
+  white-space: pre-wrap;
+}
+
+.mj-modal .mj-bc-manual {
+  display: flex;
+  gap: var(--mj-sp-2);
+  margin-top: var(--mj-sp-3);
+}
+
+.mj-modal .mj-bc-input {
+  flex: 1 1 auto;
+  height: 40px;
+  padding: 0 var(--mj-sp-3);
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-md);
+  background: var(--mj-subtle);
+  color: var(--text-normal);
+  font-family: inherit;
+  font-size: var(--mj-fs-subhead);
+  letter-spacing: 0.08em;
+  box-shadow: none;
+}
+
+.mj-modal .mj-bc-result {
+  margin-top: var(--mj-sp-3);
+  padding: var(--mj-sp-3);
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-md);
+  background: var(--mj-subtle);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.6;
 }
 
 /* 减少动态效果偏好 */
