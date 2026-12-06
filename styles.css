@@ -958,6 +958,7 @@
 */
 .mj-dash .mj-dash-frame {
   position: relative;
+  overflow-x: hidden;
 }
 
 .mj-dash .mj-dash-body {
@@ -2059,6 +2060,10 @@
 .mj-note .mj-note-habit-ico svg {
   width: 12px;
   height: 12px;
+}
+
+.mj-note .mj-ico-water {
+  color: var(--mj-water);
 }
 
 .mj-note .mj-note-sect {
@@ -3188,65 +3193,96 @@
    ------------------------------------------------------------------ */
 
 /* ------------------------------------------------------------------
-   图片大图预览（Obsidian 原生 Modal）
-   ------------------------------------------------------------------
-   以前是挂在 body 上的自制浮层，不在弹窗栈里，安卓返回键要按两次。
-   现在交给 Modal：背景、Esc、返回键都由 Obsidian 处理，一次退出。
-   点图片不关闭 —— 想看清楚时不该被自己的手指关掉。
-*/
+   图片大图预览（一体式暗色手账相框 + 原生 Obsidian Modal，一次退出）
+   ------------------------------------------------------------------ */
+
+.modal-container:has(.mj-lb-shell) .modal-bg {
+  background: rgba(14, 13, 12, 0.78);
+  backdrop-filter: blur(5px);
+}
 
 .mj-lb-shell {
-  max-width: min(880px, 94vw);
+  width: min(680px, 92vw);
+  max-width: min(680px, 92vw);
   padding: 0;
-  border: none;
-  border-radius: 12px;
-  background: transparent;
-  /* 用超大 box-shadow 把整个屏幕压暗：不接收点击，所以点周围空白
-     仍然落在 modal-container 上，由 Obsidian 关闭 */
-  box-shadow: 0 0 0 100vmax rgba(15, 14, 13, 0.86);
-  overflow: visible;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 16px;
+  background: #1B1A18;
+  box-shadow: 0 24px 64px rgba(0, 0, 0, 0.48);
+  overflow: hidden;
+}
+
+.mj-lb-shell .modal-close-button {
+  display: none;
 }
 
 .mj-modal.mj-lb-content {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 10px;
   padding: 0;
+  margin: 0;
   border: none;
   background: transparent;
   box-shadow: none;
 }
 
+.mj-lb-card {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  background: #1B1A18;
+}
+
+.mj-lb-stage {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 100%;
+  min-height: 220px;
+  max-height: 70vh;
+  background: #141312;
+  overflow: hidden;
+}
+
 .mj-lb-photo {
   display: block;
-  max-width: 100%;
-  max-height: 74vh;
-  border-radius: var(--mj-r-md);
+  width: 100%;
+  max-height: 70vh;
   object-fit: contain;
-  cursor: zoom-in;
   user-select: none;
   -webkit-user-drag: none;
 }
 
 .mj-lb-bar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
-  gap: var(--mj-sp-3);
-  width: min(520px, 88vw);
-  padding: 8px 14px;
-  border-radius: var(--mj-r-full);
-  background: rgba(32, 30, 28, 0.9);
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #f4f1ea;
-  font-size: var(--mj-fs-caption);
+  gap: 10px 14px;
+  padding: 13px 16px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  background: #1B1A18;
+  color: #F5F2EB;
+}
+
+.mj-lb-info {
+  flex: 1 1 180px;
+  min-width: 0;
 }
 
 .mj-lb-caption {
   overflow: hidden;
+  color: #F5F2EB;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  line-height: 1.35;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.mj-lb-sub {
+  margin-top: 2px;
+  color: #A39E95;
+  font-size: var(--mj-fs-caption);
+  line-height: 1.3;
 }
 
 .mj-lb-nav {
@@ -3257,16 +3293,28 @@
 }
 
 .mj-lb-btn {
-  min-height: 26px;
-  padding: 0 10px;
-  border: 1px solid rgba(255, 255, 255, 0.18);
-  border-radius: var(--mj-r-full);
+  min-height: 30px;
+  padding: 0 11px;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  border-radius: 8px;
   background: rgba(255, 255, 255, 0.08);
-  color: #fff;
+  color: #F5F2EB;
   font-family: inherit;
   font-size: 12px;
+  font-weight: 500;
   box-shadow: none;
   cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.mj-lb-btn.mj-lb-close {
+  background: rgba(255, 255, 255, 0.15);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mj-lb-btn:hover {
+    background: rgba(255, 255, 255, 0.22);
+  }
 }
 
 /* ------------------------------------------------------------------
@@ -3690,9 +3738,9 @@
   letter-spacing: 0.02em;
 }
 
-/* ---- 面板：常用食物卡片 ---- */
+/* ---- 面板：常用食物卡片（左右边距与上下卡片保持一致） ---- */
 .mj-dash .mj-quick {
-  margin: var(--mj-sp-2) 0 var(--mj-sp-3);
+  margin: 0 var(--mj-sp-1) var(--mj-sp-4);
   padding: var(--mj-sp-3);
   border: 1px solid var(--mj-border);
   border-radius: var(--mj-r-lg);
@@ -3927,10 +3975,41 @@
 }
 
 .mj-modal .mj-te-total {
-  margin-left: auto;
+  margin: var(--mj-sp-3) 0 0;
   color: var(--text-normal);
   font-size: var(--mj-fs-subhead);
   font-weight: 600;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-btn-ghost-danger {
+  margin-right: auto;
+  border-color: transparent;
+  background: transparent;
+  color: var(--color-red);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .mj-modal .mj-btn-ghost-danger:hover {
+    background: rgba(220, 38, 38, 0.08);
+  }
+}
+
+.mj-modal .mj-check-row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--mj-sp-2);
+  margin: var(--mj-sp-3) 0;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.5;
+  cursor: pointer;
+}
+
+.mj-modal .mj-check-row input[type='checkbox'] {
+  margin-top: 3px;
+  flex: 0 0 auto;
 }
 
 /* ---- 条码弹窗 ---- */
@@ -3942,6 +4021,18 @@
   white-space: pre-wrap;
 }
 
+.mj-modal .mj-bc-status:empty {
+  display: none;
+}
+
+.mj-modal .mj-bc-status.is-warn {
+  color: var(--color-orange);
+}
+
+.mj-modal .mj-bc-status.is-error {
+  color: var(--color-red);
+}
+
 .mj-modal .mj-bc-manual {
   display: flex;
   gap: var(--mj-sp-2);
@@ -3949,8 +4040,9 @@
 }
 
 .mj-modal .mj-bc-input {
-  flex: 1 1 auto;
-  height: 40px;
+  flex: 1 1 0;
+  min-width: 0;
+  height: 42px;
   padding: 0 var(--mj-sp-3);
   border: 1px solid var(--mj-border);
   border-radius: var(--mj-r-md);
@@ -3958,18 +4050,82 @@
   color: var(--text-normal);
   font-family: inherit;
   font-size: var(--mj-fs-subhead);
-  letter-spacing: 0.08em;
+  letter-spacing: 0.06em;
   box-shadow: none;
+}
+
+.mj-modal .mj-bc-go {
+  flex: 0 0 auto;
+}
+
+.mj-modal .mj-bc-result:empty {
+  display: none;
 }
 
 .mj-modal .mj-bc-result {
   margin-top: var(--mj-sp-3);
-  padding: var(--mj-sp-3);
+}
+
+.mj-modal .mj-bc-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--mj-sp-2);
+  padding: var(--mj-sp-3) var(--mj-sp-4);
   border: 1px solid var(--mj-border);
-  border-radius: var(--mj-r-md);
+  border-radius: var(--mj-r-lg);
   background: var(--mj-subtle);
+}
+
+.mj-modal .mj-bc-name {
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.mj-modal .mj-bc-meta {
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+}
+
+.mj-modal .mj-bc-per {
+  color: var(--text-muted);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.5;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-bc-grams {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--mj-sp-2);
+  padding-top: var(--mj-sp-2);
+  border-top: 1px solid var(--mj-border);
+}
+
+.mj-modal .mj-bc-grams-label {
+  color: var(--text-normal);
   font-size: var(--mj-fs-footnote);
-  line-height: 1.6;
+  font-weight: 600;
+}
+
+.mj-modal .mj-bc-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mj-modal .mj-bc-preview {
+  color: var(--mj-good);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.mj-modal .mj-bc-add {
+  width: 100%;
+  margin-top: var(--mj-sp-1);
 }
 
 /* 减少动态效果偏好 */

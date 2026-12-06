@@ -1754,16 +1754,11 @@ function playDetailIn(box) {
 }
 
 /**
- * 多图预览灯箱：单例（已打开就不再叠第二层），点空白 / 按 Esc 一次就关。
- * 图片用背景图渲染，不会再被其它「图片放大」插件二次拦截。
- */
-/**
- * 图片大图预览。
+ * 图片大图预览（一体式暗色手账相框 + 原生 Obsidian Modal）。
  *
- * 必须是真正的 Obsidian Modal，不能用挂在 body 上的自制浮层：
- * 浮层不在弹窗栈里，安卓返回键 / Esc 第一次只会退出笔记视图，
- * 用户得按两次才关得掉 —— 这就是「点两次退出」的真正原因。
- * 做成 Modal 之后，返回键、Esc、点背景统一由 Obsidian 处理，一次就退。
+ * 1) 继承原生 Modal：安卓返回键 / Esc / 点背景遮罩由 Obsidian 弹窗栈统一处理，一次退出。
+ * 2) 一体式暗色卡片：上方居中高清图，下方紧贴两行信息栏（主标题 + 张数/提示）与切换/关闭按钮。
+ * 3) 点图片不误关；多图支持按钮、键盘左右键、移动端左右滑动手势切换。
  */
 class ImageLightbox extends Modal {
   constructor(app, urls, startIndex, caption) {
@@ -1780,45 +1775,58 @@ class ImageLightbox extends Modal {
     contentEl.addClass('mj-lb-content');
     contentEl.empty();
 
-    this.imgEl = contentEl.createEl('img', { cls: 'mj-lb-photo' });
+    const card = contentEl.createDiv({ cls: 'mj-lb-card' });
+    card.addEventListener('click', (e) => e.stopPropagation());
+
+    const stage = card.createDiv({ cls: 'mj-lb-stage' });
+    this.imgEl = stage.createEl('img', { cls: 'mj-lb-photo' });
     this.imgEl.alt = this.caption || tr('餐食照片', 'Meal photo');
 
-    const bar = contentEl.createDiv({ cls: 'mj-lb-bar' });
-    this.capEl = bar.createSpan({ cls: 'mj-lb-caption' });
+    // 移动端左右滑动切图
+    let swipeX = 0;
+    stage.addEventListener(
+      'touchstart',
+      (e) => {
+        if (e.touches && e.touches.length === 1) swipeX = e.touches[0].clientX;
+      },
+      { passive: true }
+    );
+    stage.addEventListener(
+      'touchend',
+      (e) => {
+        if (!swipeX || this.urls.length < 2) return;
+        const endX = e.changedTouches && e.changedTouches[0] ? e.changedTouches[0].clientX : swipeX;
+        const dx = endX - swipeX;
+        swipeX = 0;
+        if (Math.abs(dx) > 42) this.step(dx < 0 ? 1 : -1);
+      },
+      { passive: true }
+    );
+
+    const bar = card.createDiv({ cls: 'mj-lb-bar' });
+    const info = bar.createDiv({ cls: 'mj-lb-info' });
+    this.capEl = info.createDiv({ cls: 'mj-lb-caption' });
+    this.subEl = info.createDiv({ cls: 'mj-lb-sub' });
+
     const nav = bar.createDiv({ cls: 'mj-lb-nav' });
-
     if (this.urls.length > 1) {
-      const prev = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('‹ 上一张', '‹ Prev') });
-      prev.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.step(-1);
-      });
-      const next = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('下一张 ›', 'Next ›') });
-      next.addEventListener('click', (e) => {
-        e.stopPropagation();
-        this.step(1);
-      });
+      const prev = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('‹ 上一张', '‹ Prev'), attr: { type: 'button' } });
+      prev.addEventListener('click', () => this.step(-1));
+      const next = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('下一张 ›', 'Next ›'), attr: { type: 'button' } });
+      next.addEventListener('click', () => this.step(1));
     }
-    const closeBtn = nav.createEl('button', { cls: 'mj-lb-btn', text: tr('关闭', 'Close') });
-    closeBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.close();
-    });
-
-    /*
-     * 点图片不关闭。
-     * 之前是「点哪儿都关」，想凑近看清楚时手指一碰就没了，体感就是没有预览。
-     * 现在：单图点了不动，多图点了翻到下一张；关闭只认背景、关闭按钮和返回键。
-     */
-    this.imgEl.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this.urls.length > 1) this.step(1);
-    });
+    const closeBtn = nav.createEl('button', { cls: 'mj-lb-btn mj-lb-close', text: tr('关闭', 'Close'), attr: { type: 'button' } });
+    closeBtn.addEventListener('click', () => this.close());
 
     this.keyHandler = (e) => {
       if (this.urls.length < 2) return;
-      if (e.key === 'ArrowLeft') this.step(-1);
-      else if (e.key === 'ArrowRight') this.step(1);
+      if (e.key === 'ArrowLeft') {
+        e.preventDefault();
+        this.step(-1);
+      } else if (e.key === 'ArrowRight') {
+        e.preventDefault();
+        this.step(1);
+      }
     };
     document.addEventListener('keydown', this.keyHandler);
 
@@ -1834,8 +1842,11 @@ class ImageLightbox extends Modal {
   sync() {
     const u = this.urls[this.idx];
     if (u) this.imgEl.src = u;
-    const count = this.urls.length > 1 ? ` (${this.idx + 1}/${this.urls.length})` : '';
-    this.capEl.textContent = `${this.caption || tr('餐食照片', 'Meal photo')}${count}`;
+    this.capEl.textContent = this.caption || tr('餐食照片', 'Meal photo');
+    this.subEl.textContent =
+      this.urls.length > 1
+        ? tr(`${this.idx + 1} / ${this.urls.length} 张 · 支持左右切换`, `${this.idx + 1} / ${this.urls.length} · Swipe or arrow keys`)
+        : tr('点击空白处或按 Esc 关闭', 'Click outside or press Esc to close');
   }
 
   onClose() {
@@ -2220,30 +2231,6 @@ function setupSheet(modal, extraCls) {
   applyScale(contentEl, modal.plugin && modal.plugin.settings);
   const syncVH = bindViewport(modalEl, modal);
   attachSheetDrag(modal, modalEl, contentEl, syncVH);
-
-  /*
-   * 打开时不闪。
-   *
-   * Obsidian 的弹窗容器自己有一段渐入动画，而内容是在 onOpen 里同步长出来的。
-   * 容器先以「几乎空」的状态出现，下一帧内容突然撑满，中间那一下跳变
-   * 就是用户说的「闪一下」。
-   *
-   * 做法：先把内容藏起来，等这一轮布局落定（两帧）再显示。
-   * 容器照常渐入，用户看到的第一眼就是完整内容。
-   */
-  try {
-    contentEl.style.visibility = 'hidden';
-    const show = () => {
-      contentEl.style.visibility = '';
-    };
-    if (typeof requestAnimationFrame === 'function') {
-      requestAnimationFrame(() => requestAnimationFrame(show));
-    } else {
-      setTimeout(show, 32);
-    }
-  } catch (e) {
-    /* ignore */
-  }
 }
 
 function arrayBufferToBase64(buf) {
@@ -4930,7 +4917,7 @@ class MealDashboardView extends ItemView {
         oldBody.style.left = `${body.offsetLeft}px`;
         oldBody.style.width = `${body.offsetWidth}px`;
         oldBody.classList.add('mj-day-leaving', o.dir > 0 ? 'mj-day-out-next' : 'mj-day-out-prev');
-        root.appendChild(oldBody);
+        frame.appendChild(oldBody);
         setTimeout(() => {
           if (oldBody.parentNode) oldBody.parentNode.removeChild(oldBody);
         }, 300);
