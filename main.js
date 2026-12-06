@@ -404,6 +404,23 @@ function templateRoot(tpl) {
   return slash >= 0 ? head.slice(0, slash).replace(/^\/+|\/+$/g, '') : '';
 }
 
+function detectFolderLayout(tpl) {
+  const t = String(tpl || '').trim();
+  const root = templateRoot(t);
+  if (!root) return 'custom';
+  if (t === `${root}/{{date:YYYY}}/{{date:MM}}/{{date:YYYY-MM-DD}}.md`) return 'ymd';
+  if (t === `${root}/{{date:YYYY}}/{{date:YYYY-MM-DD}}.md`) return 'yd';
+  if (t === `${root}/{{date:YYYY-MM-DD}}.md`) return 'flat';
+  return 'custom';
+}
+
+function buildFolderTemplate(root, layout) {
+  const r = String(root || 'MealLog').trim().replace(/^\/+|\/+$/g, '') || 'MealLog';
+  if (layout === 'ymd') return `${r}/{{date:YYYY}}/{{date:MM}}/{{date:YYYY-MM-DD}}.md`;
+  if (layout === 'yd') return `${r}/{{date:YYYY}}/{{date:YYYY-MM-DD}}.md`;
+  return `${r}/{{date:YYYY-MM-DD}}.md`;
+}
+
 function guessMealType(text) {
   const t = String(text || '');
   if (/早餐|早饭|早点|早上|早晨|上午|breakfast/i.test(t)) return '早餐';
@@ -1649,7 +1666,7 @@ async function updateMonthIndex(app, settings, dateStr) {
     const folder = parts.slice(0, -1).join('/');
     const days = app.vault
       .getFiles()
-      .filter((f) => f.path.indexOf(folder + '/') === 0 && /^\d{4}-\d{2}-\d{2}\.md$/.test(f.name))
+      .filter((f) => f.parent && f.parent.path === folder && /^\d{4}-\d{2}-\d{2}\.md$/.test(f.name))
       .map((f) => f.name.replace(/\.md$/, ''))
       .sort((a, b) => b.localeCompare(a));
     if (!days.length) return;
@@ -1658,7 +1675,17 @@ async function updateMonthIndex(app, settings, dateStr) {
     const head = days[0];
     const y = head.slice(0, 4);
     const m = String(Number(head.slice(5, 7)));
-    const title = LANG === 'en' ? `${y} / ${head.slice(5, 7)}` : `${y} 年 ${m} 月`;
+    const layout = detectFolderLayout(tpl);
+    let title;
+    if (layout === 'ymd') {
+      title = LANG === 'en' ? `${y} / ${head.slice(5, 7)}` : `${y} 年 ${m} 月`;
+    } else if (layout === 'yd') {
+      title = LANG === 'en' ? y : `${y} 年`;
+    } else if (layout === 'flat') {
+      title = tr('饮食记录索引', 'Meal Log Index');
+    } else {
+      title = parts[parts.length - 2] || tr('饮食记录索引', 'Meal Log Index');
+    }
 
     const lines = [`# ${title}`, ''];
     lines.push(tr('> 每天一篇，最新的在最上面。', '> One note per day, newest first.'));
@@ -5085,32 +5112,6 @@ class MealJournalSettingTab extends PluginSettingTab {
     const s = this.plugin.settings;
     applyScale(containerEl, s);
 
-    new Setting(containerEl)
-      .setName(tr('界面语言', 'Language'))
-      .setDesc(tr('切换插件界面语言；命令面板里的命令名称在重启 Obsidian 后更新。', 'Plugin UI language. Command names update after restarting Obsidian.'))
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ auto: tr('跟随 Obsidian', 'Follow Obsidian'), zh: '简体中文', en: 'English' })
-          .setValue(s.language || 'auto')
-          .onChange(async (v) => {
-            s.language = v;
-            setLang(v);
-            await this.plugin.saveSettings();
-            this.plugin.refreshAllViews();
-            this.display();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('饮食面板', 'Meal dashboard'))
-      .setDesc(tr('面板默认停靠在右侧边栏。若被关闭，点此重新打开。', 'The dashboard lives in the right sidebar. Reopen it here if you closed it.'))
-      .addButton((b) =>
-        b
-          .setButtonText(tr('打开面板', 'Open dashboard'))
-          .setCta()
-          .onClick(() => this.plugin.activateView())
-      );
-
     const group = (title, desc, open, build) => {
       const head = new Setting(containerEl).setName(title);
       if (desc) head.setDesc(desc);
@@ -5130,6 +5131,16 @@ class MealJournalSettingTab extends PluginSettingTab {
       paint();
       return body;
     };
+
+    new Setting(containerEl)
+      .setName(tr('饮食面板', 'Meal dashboard'))
+      .setDesc(tr('面板默认停靠在右侧边栏。若被关闭，点此重新打开。', 'The dashboard lives in the right sidebar. Reopen it here if you closed it.'))
+      .addButton((b) =>
+        b
+          .setButtonText(tr('打开面板', 'Open dashboard'))
+          .setCta()
+          .onClick(() => this.plugin.activateView())
+      );
 
     /* ================= 1. AI 识别 ================= */
     containerEl.createEl('h3', { text: tr('AI 识别', 'AI recognition') });
@@ -5249,7 +5260,7 @@ class MealJournalSettingTab extends PluginSettingTab {
 
     new Setting(containerEl)
       .setName(tr('识别后先在餐盘预览', 'Review in plate before saving'))
-      .setDesc(tr('开启后，AI 识别结果先装入弹窗餐盘，可直接修改克数与热量再保存；关闭则识别完立即写入。', 'AI results land in an editable plate first (grams and energy). Turn off to save immediately.'))
+      .setDesc(tr('开启后先装入弹窗餐盘供微调克数与热量；关闭则识别完直接写入。', 'Review and edit grams/energy in the plate before saving. Turn off for instant logging.'))
       .addToggle((t) =>
         t.setValue(s.previewBeforeSave !== false).onChange(async (v) => {
           s.previewBeforeSave = v;
@@ -5257,71 +5268,184 @@ class MealJournalSettingTab extends PluginSettingTab {
         })
       );
 
+    group(
+      tr('识别校准与高级参数', 'Calibration & advanced AI'),
+      tr('内置成分表校准、个人食物字典、接口地址、图片精度与追加提示词。', 'Built-in food table, personal dictionary, base URL, image detail & extra prompt.'),
+      false,
+      (box) => {
+        new Setting(box)
+          .setName(tr('内置成分表校准', 'Calibrate with built-in food table'))
+          .setDesc(tr('AI 给出克数后用内置食材表复核，偏差超 25% 自动修正。', 'Cross-check single ingredients against built-in data; corrects >25% drift.'))
+          .addToggle((t) =>
+            t.setValue(s.useFoodTable !== false).onChange(async (v) => {
+              s.useFoodTable = v;
+              FOOD_TABLE_ON = v;
+              await this.plugin.saveSettings();
+            })
+          );
+
+        new Setting(box)
+          .setName(tr('个人食物字典', 'Personal food dictionary'))
+          .setDesc(tr('指定一篇表格笔记路径（如 MealLog/FoodDict.md），优先命中自定义营养值。', 'Path to a Markdown table note (e.g. MealLog/FoodDict.md) with exact values.'))
+          .addText((t) =>
+            t
+              .setPlaceholder('MealLog/FoodDict.md')
+              .setValue(s.foodDictPath || '')
+              .onChange(async (v) => {
+                s.foodDictPath = v.trim();
+                await this.plugin.saveSettings();
+              })
+          );
+
+        new Setting(box)
+          .setName(tr('接口地址', 'Base URL'))
+          .setDesc(tr('OpenAI 兼容格式 Base URL。', 'OpenAI-compatible base URL.'))
+          .addText((t) =>
+            t
+              .setPlaceholder('https://.../v1')
+              .setValue(s.apiBase)
+              .onChange(async (v) => {
+                s.apiBase = v.trim() || DEFAULT_SETTINGS.apiBase;
+                await this.plugin.saveSettings();
+              })
+          );
+
+        new Setting(box)
+          .setName(tr('图片精度', 'Image detail'))
+          .setDesc(tr('auto 省心；low 更省额度；high 更准但消耗更多 token。', 'auto is balanced; low saves tokens; high is more detailed.'))
+          .addDropdown((dd) =>
+            dd
+              .addOptions({ low: 'low', auto: 'auto', high: 'high' })
+              .setValue(s.imageDetail || 'auto')
+              .onChange(async (v) => {
+                s.imageDetail = v;
+                await this.plugin.saveSettings();
+              })
+          );
+
+        new Setting(box)
+          .setName(tr('JSON 模式', 'JSON mode'))
+          .setDesc(tr('部分兼容接口不支持 response_format，报错可关闭。', 'Turn off if your provider rejects response_format.'))
+          .addToggle((t) =>
+            t.setValue(s.useJsonMode).onChange(async (v) => {
+              s.useJsonMode = v;
+              await this.plugin.saveSettings();
+            })
+          );
+
+        new Setting(box)
+          .setName(tr('追加提示词', 'Extra prompt'))
+          .setDesc(tr('例如「食堂炒菜默认按中油估算」。', 'e.g. "Assume restaurant portions are large."'))
+          .addTextArea((t) =>
+            t
+              .setPlaceholder(tr('可留空', 'Optional'))
+              .setValue(s.extraPrompt)
+              .onChange(async (v) => {
+                s.extraPrompt = v;
+                await this.plugin.saveSettings();
+              })
+          );
+      }
+    );
+
+    /* ================= 2. 每日目标与习惯 ================= */
+    containerEl.createEl('h3', { text: tr('每日目标与习惯', 'Targets & habits') });
+
+    const tgRow = new Setting(containerEl)
+      .setName(tr('每日营养目标', 'Daily targets'))
+      .setDesc(tr('用于面板进度环、参考虚线与月历达标分级。', 'Used by rings, target lines and calendar shading.'));
+    tgRow.settingEl.addClass('mj-setting-block');
+    const tgBox = tgRow.controlEl.createDiv({ cls: 'mj-target-row' });
+    for (const [key, label, unit] of [
+      ['calories', tr('热量', 'Energy'), 'kcal'],
+      ['carbs', tr('碳水', 'Carbs'), 'g'],
+      ['protein', tr('蛋白', 'Protein'), 'g'],
+      ['fat', tr('脂肪', 'Fat'), 'g'],
+    ]) {
+      const isEnergy = key === 'calories';
+      const cell = tgBox.createDiv({ cls: 'mj-target-cell' });
+      cell.createSpan({ cls: 'mj-target-label', text: label });
+      const input = cell.createEl('input', {
+        cls: 'mj-target-input text-input',
+        attr: { type: 'number', inputmode: 'numeric', min: '0' },
+      });
+      const stored = s.targets && s.targets[key] != null ? num(s.targets[key]) : null;
+      input.value = stored == null ? '' : String(isEnergy ? energyVal(stored, s) : stored);
+      input.addEventListener('change', async () => {
+        const typed = Math.max(0, Number(input.value) || 0);
+        s.targets = Object.assign({}, s.targets, { [key]: isEnergy ? toKcal(typed, s) : typed });
+        await this.plugin.saveSettings();
+        this.plugin.refreshAllViews();
+      });
+      cell.createSpan({ cls: 'mj-target-unit', text: isEnergy ? energyUnit(s) : unit });
+    }
+
     new Setting(containerEl)
-      .setName(tr('个人食物字典', 'Personal food dictionary'))
-      .setDesc(tr('指定一篇笔记路径（如 MealLog/FoodDict.md），用表格维护常吃食物精确营养值，识别时优先命中。', 'Path to a note (e.g. MealLog/FoodDict.md) with a table of exact values for foods you eat often.'))
-      .addText((t) =>
-        t
-          .setPlaceholder('MealLog/FoodDict.md')
-          .setValue(s.foodDictPath || '')
+      .setName(tr('能量单位', 'Energy unit'))
+      .setDesc(tr('仅影响显示与输入，底层数据统一按 kcal 保存。', 'Display only — stored internally in kcal.'))
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ kcal: tr('kcal（千卡）', 'kcal'), kj: tr('kJ（千焦）', 'kJ') })
+          .setValue(s.energyUnit === 'kj' ? 'kj' : 'kcal')
           .onChange(async (v) => {
-            s.foodDictPath = v.trim();
+            s.energyUnit = v;
             await this.plugin.saveSettings();
+            this.plugin.refreshAllViews();
+            this.display();
           })
       );
 
-    group(tr('高级识别参数', 'Advanced'), tr('接口地址、图片精度、JSON 模式与追加提示词。', 'Base URL, image detail, JSON mode and extra prompt.'), false, (box) => {
-      new Setting(box)
-        .setName(tr('接口地址', 'Base URL'))
-        .setDesc(tr('OpenAI 兼容格式 Base URL。', 'OpenAI-compatible base URL.'))
+    new Setting(containerEl)
+      .setName(tr('水分与补剂追踪', 'Water & supplements'))
+      .setDesc(tr('在面板记录每日饮水量与补剂打卡。', 'Track daily water intake and supplement check-ins.'))
+      .addToggle((t) =>
+        t.setValue(!!s.trackHabits).onChange(async (v) => {
+          s.trackHabits = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshAllViews();
+          this.display();
+        })
+      );
+
+    if (s.trackHabits) {
+      new Setting(containerEl)
+        .setName(tr('每日饮水目标', 'Daily water target'))
+        .setDesc(tr('单位毫升（ml）。', 'In millilitres (ml).'))
         .addText((t) =>
-          t
-            .setPlaceholder('https://.../v1')
-            .setValue(s.apiBase)
-            .onChange(async (v) => {
-              s.apiBase = v.trim() || DEFAULT_SETTINGS.apiBase;
-              await this.plugin.saveSettings();
-            })
-        );
-
-      new Setting(box)
-        .setName(tr('图片精度', 'Image detail'))
-        .setDesc(tr('auto 省心；low 更省额度；high 更准但消耗更多 token。', 'auto is fine; low saves tokens; high is more accurate but costs more.'))
-        .addDropdown((dd) =>
-          dd
-            .addOptions({ low: 'low', auto: 'auto', high: 'high' })
-            .setValue(s.imageDetail || 'auto')
-            .onChange(async (v) => {
-              s.imageDetail = v;
-              await this.plugin.saveSettings();
-            })
-        );
-
-      new Setting(box)
-        .setName(tr('JSON 模式', 'JSON mode'))
-        .setDesc(tr('部分兼容接口不支持 response_format，报错可关闭。', 'Some providers reject response_format — turn off if you see errors.'))
-        .addToggle((t) =>
-          t.setValue(s.useJsonMode).onChange(async (v) => {
-            s.useJsonMode = v;
+          t.setValue(String(s.waterTarget || 2000)).onChange(async (v) => {
+            s.waterTarget = Math.max(0, Number(v) || 0);
             await this.plugin.saveSettings();
+            this.plugin.refreshDashboard();
           })
         );
 
-      new Setting(box)
-        .setName(tr('追加提示词', 'Extra prompt'))
-        .setDesc(tr('例如「食堂炒菜默认按中油估算」。', 'e.g. "Assume restaurant portions are large."'))
-        .addTextArea((t) =>
+      new Setting(containerEl)
+        .setName(tr('补剂清单', 'Supplements'))
+        .setDesc(tr('用逗号分隔，在面板生成打卡胶囊。', 'Comma-separated list of check-in pills.'))
+        .addText((t) =>
           t
-            .setPlaceholder(tr('可留空', 'Optional'))
-            .setValue(s.extraPrompt)
+            .setValue(s.supplementList || '')
+            .setPlaceholder(tr('肌酸,鱼油,维生素D', 'Creatine, Fish oil, Vitamin D'))
             .onChange(async (v) => {
-              s.extraPrompt = v;
+              s.supplementList = v;
               await this.plugin.saveSettings();
+              this.plugin.refreshDashboard();
             })
         );
-    });
+    }
 
-    /* ================= 2. 常用食物 ================= */
+    new Setting(containerEl)
+      .setName(tr('进阶营养层', 'Advanced nutrients'))
+      .setDesc(tr('额外追踪膳食纤维、糖、钠、饱和脂肪与反式脂肪。', 'Also track fiber, sugar, sodium, saturated and trans fat.'))
+      .addToggle((t) =>
+        t.setValue(!!s.advancedNutrients).onChange(async (v) => {
+          s.advancedNutrients = v;
+          await this.plugin.saveSettings();
+          this.plugin.refreshAllViews();
+        })
+      );
+
+    /* ================= 3. 常用食物 ================= */
     containerEl.createEl('h3', { text: tr('常用食物', 'Favorites') });
 
     const tpls = s.templates || [];
@@ -5329,8 +5453,8 @@ class MealJournalSettingTab extends PluginSettingTab {
       .setName(tr('管理常用食物', 'Manage favorites'))
       .setDesc(
         tr(
-          '可以提前新建（不必今天吃过），也能扫条码或用 AI 估算单品。记一餐时一键带入，可调 0.5x–2x 份量。',
-          'Create favorites ahead of time, add items by barcode or AI estimate, then log them in one tap with 0.5x–2x portions.'
+          `已保存 ${tpls.length} 项。可随时提前新建，支持条码录入与 AI 估算，记录时零 Token 秒记。`,
+          `${tpls.length} saved. Add meals ahead of time by hand, barcode or AI estimate — log in one tap.`
         )
       )
       .addButton((b) =>
@@ -5360,232 +5484,89 @@ class MealJournalSettingTab extends PluginSettingTab {
         );
     }
 
-    /* ================= 3. 每日目标与追踪 ================= */
-    containerEl.createEl('h3', { text: tr('每日目标与追踪', 'Daily targets') });
+    /* ================= 4. 文件与存储 ================= */
+    containerEl.createEl('h3', { text: tr('文件与存储', 'Files & storage') });
 
-    new Setting(containerEl)
-      .setName(tr('能量单位', 'Energy unit'))
-      .setDesc(tr('仅影响界面显示与输入，底层数据统一按 kcal 存储。', 'Display only — data is always stored in kcal.'))
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ kcal: tr('kcal（千卡）', 'kcal'), kj: tr('kJ（千焦）', 'kJ') })
-          .setValue(s.energyUnit === 'kj' ? 'kj' : 'kcal')
-          .onChange(async (v) => {
-            s.energyUnit = v;
-            await this.plugin.saveSettings();
-            this.plugin.refreshAllViews();
-            this.display();
-          })
-      );
+    const curLayout = detectFolderLayout(s.fileTemplate);
+    const curRoot = templateRoot(s.fileTemplate) || 'MealLog';
+    const sampleToday = applyTemplate(s.fileTemplate || NEW_TEMPLATE, moment());
 
-    const tgRow = new Setting(containerEl)
-      .setName(tr('每日目标', 'Daily targets'))
-      .setDesc(tr('用于进度环、参考虚线与月历达标分级。', 'Used by rings, target lines and calendar shading.'));
-    tgRow.settingEl.addClass('mj-setting-block');
-    const tgBox = tgRow.controlEl.createDiv({ cls: 'mj-target-row' });
-    for (const [key, label, unit] of [
-      ['calories', tr('热量', 'Energy'), 'kcal'],
-      ['carbs', tr('碳水', 'Carbs'), 'g'],
-      ['protein', tr('蛋白', 'Protein'), 'g'],
-      ['fat', tr('脂肪', 'Fat'), 'g'],
-    ]) {
-      const isEnergy = key === 'calories';
-      const cell = tgBox.createDiv({ cls: 'mj-target-cell' });
-      cell.createSpan({ cls: 'mj-target-label', text: label });
-      const input = cell.createEl('input', {
-        cls: 'mj-target-input text-input',
-        attr: { type: 'number', inputmode: 'numeric', min: '0' },
+    const layoutSetting = new Setting(containerEl).setName(tr('笔记目录格式', 'Folder layout'));
+    layoutSetting.descEl.createDiv({
+      text: tr(
+        '随时点击切换目录层级，已有饮食笔记将实时无损迁移并自动清理空目录（双链自动更新）。',
+        'Switch folder structure anytime — existing meal logs move automatically and empty folders are cleaned up.'
+      ),
+    });
+    layoutSetting.descEl.createDiv({
+      cls: 'mj-layout-preview',
+      text: `${tr('当前路径：', 'Current: ')}${sampleToday}`,
+    });
+    layoutSetting.settingEl.addClass('mj-setting-block');
+    const layoutBtns = layoutSetting.controlEl.createDiv({ cls: 'mj-layout-btns' });
+
+    const layouts = [
+      ['ymd', tr('按年 / 月', 'Year / Month')],
+      ['yd', tr('按年', 'Year')],
+      ['flat', tr('全部平铺', 'Flat')],
+      ['custom', tr('自定义', 'Custom')],
+    ];
+    for (const [key, label] of layouts) {
+      const btn = layoutBtns.createEl('button', {
+        cls: `mj-layout-btn${curLayout === key || (key === 'custom' && this._showCustomTpl) ? ' is-active' : ''}`,
+        text: label,
+        attr: { type: 'button' },
       });
-      const stored = s.targets && s.targets[key] != null ? num(s.targets[key]) : null;
-      input.value = stored == null ? '' : String(isEnergy ? energyVal(stored, s) : stored);
-      input.addEventListener('change', async () => {
-        const typed = Math.max(0, Number(input.value) || 0);
-        s.targets = Object.assign({}, s.targets, { [key]: isEnergy ? toKcal(typed, s) : typed });
-        await this.plugin.saveSettings();
-        this.plugin.refreshAllViews();
+      btn.addEventListener('click', async () => {
+        if (key === 'custom') {
+          this._showCustomTpl = true;
+          this.display();
+          return;
+        }
+        this._showCustomTpl = false;
+        const nextTpl = buildFolderTemplate(curRoot, key);
+        if (nextTpl === String(s.fileTemplate || '').trim()) {
+          this.display();
+          return;
+        }
+        await this.plugin.promptSwitchFolderTemplate(nextTpl);
+        this.display();
       });
-      cell.createSpan({ cls: 'mj-target-unit', text: isEnergy ? energyUnit(s) : unit });
     }
 
-    new Setting(containerEl)
-      .setName(tr('进阶营养层', 'Advanced nutrients'))
-      .setDesc(tr('额外估算膳食纤维、糖、钠、饱和脂肪与反式脂肪。', 'Also estimate fiber, sugar, sodium, saturated and trans fat.'))
-      .addToggle((t) =>
-        t.setValue(!!s.advancedNutrients).onChange(async (v) => {
-          s.advancedNutrients = v;
-          await this.plugin.saveSettings();
-          this.plugin.refreshAllViews();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('内置成分表校准', 'Calibrate with built-in food table'))
-      .setDesc(
-        tr(
-          'AI 给出克数后，用内置的常见食材成分表复核一遍；偏差超过 25% 才按表修正。复合菜不参与。',
-          'Cross-check the AI estimate against a built-in table of common single ingredients; only corrects when off by more than 25%. Mixed dishes are skipped.'
-        )
-      )
-      .addToggle((t) =>
-        t.setValue(s.useFoodTable !== false).onChange(async (v) => {
-          s.useFoodTable = v;
-          FOOD_TABLE_ON = v;
-          await this.plugin.saveSettings();
-        })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('补剂与水分', 'Water & supplements'))
-      .setDesc(tr('在面板记录每日饮水量与补剂打卡。', 'Track water and supplement check-ins in the dashboard.'))
-      .addToggle((t) =>
-        t.setValue(!!s.trackHabits).onChange(async (v) => {
-          s.trackHabits = v;
-          await this.plugin.saveSettings();
-          this.plugin.refreshAllViews();
-          this.display();
-        })
-      );
-
-    if (s.trackHabits) {
+    if (curLayout === 'custom' || this._showCustomTpl) {
+      let draftTpl = s.fileTemplate || NEW_TEMPLATE;
       new Setting(containerEl)
-        .setName(tr('每日饮水目标', 'Daily water target'))
-        .setDesc(tr('单位毫升（ml）。', 'In millilitres (ml).'))
-        .addText((t) =>
-          t.setValue(String(s.waterTarget || 2000)).onChange(async (v) => {
-            s.waterTarget = Math.max(0, Number(v) || 0);
-            await this.plugin.saveSettings();
-            this.plugin.refreshDashboard();
-          })
-        );
-
-      new Setting(containerEl)
-        .setName(tr('补剂清单', 'Supplements'))
-        .setDesc(tr('用逗号分隔，在面板生成胶囊打卡按钮。', 'Comma-separated; each becomes a check-in pill.'))
+        .setName(tr('自定义路径模板', 'Custom path template'))
+        .setDesc(tr('支持 {{date:YYYY}}、{{date:MM}}、{{date:YYYY-MM-DD}}。改完点右侧按钮实时迁移。', 'Supports {{date:YYYY}}, {{date:MM}}, {{date:YYYY-MM-DD}}. Click Apply to migrate existing files.'))
         .addText((t) =>
           t
-            .setValue(s.supplementList || '')
-            .setPlaceholder(tr('肌酸,鱼油,维生素D', 'Creatine, Fish oil, Vitamin D'))
-            .onChange(async (v) => {
-              s.supplementList = v;
-              await this.plugin.saveSettings();
-              this.plugin.refreshDashboard();
+            .setPlaceholder(NEW_TEMPLATE)
+            .setValue(draftTpl)
+            .onChange((v) => {
+              draftTpl = v.trim();
+            })
+        )
+        .addButton((b) =>
+          b
+            .setButtonText(tr('应用并迁移', 'Apply & move'))
+            .setCta()
+            .onClick(async () => {
+              const clean = draftTpl || NEW_TEMPLATE;
+              await this.plugin.promptSwitchFolderTemplate(clean);
+              this.display();
             })
         );
     }
 
-    /* ================= 4. 存储与外观 ================= */
-    containerEl.createEl('h3', { text: tr('存储与外观', 'Storage & appearance') });
-
-    new Setting(containerEl)
-      .setName(tr('配色风格', 'Color style'))
-      .setDesc(tr('「温润手账」采用暖纸层次与低饱和食材色系；「跟随主题」沿用当前 Obsidian 主题强调色。', '"Warm journal" uses soft paper tones; "Follow theme" uses your Obsidian accent color.'))
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ botanical: tr('温润自然手账（默认）', 'Warm journal (default)'), obsidian: tr('跟随 Obsidian 主题色', 'Follow Obsidian theme') })
-          .setValue(s.styleTheme === 'obsidian' ? 'obsidian' : 'botanical')
-          .onChange(async (v) => {
-            s.styleTheme = v;
-            await this.plugin.saveSettings();
-            applyScale(containerEl, s);
-            this.plugin.refreshAllViews();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('界面字号', 'UI scale'))
-      .setDesc(tr('等比缩放面板、卡片与弹窗中的文字和图标。', 'Scales text and icons in the dashboard, cards and dialogs.'))
-      .addDropdown((dd) =>
-        dd
-          .addOptions({ '0.9': tr('小', 'Small'), '1': tr('标准', 'Default'), '1.12': tr('大', 'Large'), '1.25': tr('特大', 'Extra large') })
-          .setValue(String(s.fontScale || 1))
-          .onChange(async (v) => {
-            s.fontScale = Number(v) || 1;
-            await this.plugin.saveSettings();
-            applyScale(containerEl, s);
-            this.plugin.refreshAllViews();
-          })
-      );
-
-    for (const [key, name, desc] of [
-      ['showPercent', tr('显示进度百分比', 'Show percentages'), tr('面板四项指标环中央的百分比数字。', 'Percent labels inside the dashboard rings.')],
-      ['showTips', tr('显示 AI 建议', 'Show AI tips'), tr('笔记卡片底部的饮食点评便签条。', 'The short AI comment under each meal card.')],
-      ['showCaptions', tr('显示备注', 'Show notes'), tr('笔记卡片底部的斜体补充说明。', 'Your own note under each meal card.')],
-    ]) {
-      new Setting(containerEl)
-        .setName(name)
-        .setDesc(desc)
-        .addToggle((t) =>
-          t.setValue(s[key] !== false).onChange(async (v) => {
-            s[key] = v;
-            await this.plugin.saveSettings();
-            this.plugin.refreshAllViews();
-          })
-        );
-    }
-
-    new Setting(containerEl)
-      .setName(tr('文件路径模板', 'File path template'))
-      .setDesc(tr('支持 {{date:格式}} 与 {{time}}。默认按年/月分文件夹：MealLog/2026/12/2026-12-06.md', 'Supports {{date:FORMAT}} and {{time}}. Default groups by year/month: MealLog/2026/12/2026-12-06.md'))
-      .addText((t) =>
-        t
-          .setPlaceholder(NEW_TEMPLATE)
-          .setValue(s.fileTemplate)
-          .onChange(async (v) => {
-            s.fileTemplate = v.trim() || DEFAULT_SETTINGS.fileTemplate;
-            await this.plugin.saveSettings();
-          })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('月索引笔记', 'Monthly index note'))
-      .setDesc(
-        tr(
-          '在每个「年/月」文件夹里维护一篇 00-Index.md，按日期倒序列出当月记录，今天置顶。文件树只能按名称排序，插件改不了，所以用索引来让「今天在最上面」。',
-          'Keeps a 00-Index.md inside each year/month folder listing that month newest-first with today on top. Obsidian sorts the file tree by name only, so this is how "today first" is achieved.'
-        )
-      )
-      .addToggle((t) =>
-        t.setValue(s.monthIndex !== false).onChange(async (v) => {
-          s.monthIndex = v;
-          await this.plugin.saveSettings();
-          if (v) await updateMonthIndex(this.app, s, moment().format('YYYY-MM-DD'));
-        })
-      );
-
-    new Setting(containerEl)
-      .setName(tr('整理已有记录', 'Organize existing logs'))
-      .setDesc(tr('把散落在根目录的每日记录移动到「年/月」文件夹（双链自动更新）。', 'Move flat daily logs into year/month folders (links update automatically).'))
-      .addButton((b) =>
-        b.setButtonText(tr('按年/月整理', 'Organize')).onClick(async () => {
-          const ok = await new ConfirmModal(
-            this.app,
-            {
-              title: tr('按年 / 月整理？', 'Organize by year / month?'),
-              body: tr('会移动插件生成的每日记录文件，其他笔记不受影响。', 'Only daily log files created by this plugin are moved.'),
-              cta: tr('整理', 'Organize'),
-              safe: true,
-            },
-            this.plugin
-          ).openAndWait();
-          if (!ok) return;
-          await this.plugin.organizeFiles(true);
-          this.display();
-        })
-      );
-
     new Setting(containerEl)
       .setName(tr('文件列表最新在前', 'Newest first in file explorer'))
-      .setDesc(
-        tr(
-          '把文件列表排序设为「创建时间（新→旧）」，今天的记录就排在月份文件夹第一位。新建记录的创建时间按日期写入，补记旧日期也不会乱序。注意：这是整个库的文件列表排序。',
-          'Sets the file explorer sort to "Created time (new → old)" so today\u2019s log is on top of its month folder. Backfilled days get their date as creation time. Note: this applies to the whole vault\u2019s file list.'
-        )
-      )
+      .setDesc(tr('把文件列表排序设为「创建时间（新→旧）」，今天排在文件夹第一位。', 'Sorts the vault file explorer by created time (new → old) so today stays on top.'))
       .addButton((b) => b.setButtonText(tr('应用', 'Apply')).onClick(() => this.plugin.setExplorerNewestFirst(true)));
 
     new Setting(containerEl)
       .setName(tr('保存餐食照片', 'Save meal photos'))
-      .setDesc(tr('把压缩后的照片存进仓库，在笔记卡片中自动拼成手账网格。', 'Keep compressed photos in the vault; they show as a photo grid on note cards.'))
+      .setDesc(tr('把压缩后的照片存进仓库，在笔记卡片中自动拼成手账网格。', 'Keep compressed photos in the vault for the card photo grid.'))
       .addToggle((t) =>
         t.setValue(!!s.saveImages).onChange(async (v) => {
           s.saveImages = v;
@@ -5625,36 +5606,149 @@ class MealJournalSettingTab extends PluginSettingTab {
       }
     }
 
-    group(tr('存储与数据高级选项', 'Advanced storage'), tr('frontmatter 属性写入与一周起始日。', 'Frontmatter properties and week start.'), false, (box) => {
-      new Setting(box)
-        .setName(tr('写入笔记属性', 'Write note properties'))
-        .setDesc(tr('把每日汇总写进 frontmatter，供 Dataview 查询。', 'Write daily totals to frontmatter for Dataview.'))
-        .addToggle((t) =>
-          t.setValue(!!s.writeFrontmatter).onChange(async (v) => {
-            s.writeFrontmatter = v;
-            await this.plugin.saveSettings();
-          })
-        );
-
-      new Setting(box)
-        .setName(tr('一周从哪天开始', 'Week starts on'))
-        .setDesc(tr('影响柱状图与月历排布。', 'Affects weekly bars and the calendar.'))
-        .addDropdown((dd) =>
-          dd
-            .addOptions({ sunday: tr('周日', 'Sunday'), monday: tr('周一', 'Monday') })
-            .setValue(s.weekStart || 'sunday')
-            .onChange(async (v) => {
-              s.weekStart = v;
-              await this.plugin.saveSettings();
-              this.plugin.refreshDashboard();
+    group(
+      tr('存储与索引高级选项', 'Advanced storage & indexing'),
+      tr('根目录名称、月索引 00-Index.md、frontmatter 属性与一周起始日。', 'Root folder, monthly 00-Index.md, frontmatter properties & week start.'),
+      false,
+      (box) => {
+        let rootDraft = curRoot;
+        new Setting(box)
+          .setName(tr('根目录名称', 'Root folder'))
+          .setDesc(tr('所有饮食记录所在的顶层文件夹（默认 MealLog）。', 'Top-level folder for meal logs (default: MealLog).'))
+          .addText((t) =>
+            t
+              .setPlaceholder('MealLog')
+              .setValue(rootDraft)
+              .onChange((v) => {
+                rootDraft = v.trim().replace(/^\/+|\/+$/g, '');
+              })
+          )
+          .addButton((b) =>
+            b.setButtonText(tr('应用并迁移', 'Apply & move')).onClick(async () => {
+              const nextRoot = rootDraft || 'MealLog';
+              const nextTpl =
+                curLayout === 'custom'
+                  ? String(s.fileTemplate || NEW_TEMPLATE).replace(new RegExp('^' + curRoot.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + '/'), `${nextRoot}/`)
+                  : buildFolderTemplate(nextRoot, curLayout);
+              await this.plugin.promptSwitchFolderTemplate(nextTpl);
+              this.display();
             })
-        );
-    });
+          );
 
-    /* ================= 5. 云端收件箱 ================= */
-    containerEl.createEl('h3', { text: tr('云端收件箱（可选）', 'Cloud inbox (optional)') });
+        new Setting(box)
+          .setName(tr('月索引笔记（00-Index.md）', 'Monthly index note (00-Index.md)'))
+          .setDesc(tr('在每个文件夹内维护按日期倒序的 00-Index.md，今天置顶。', 'Maintains a newest-first 00-Index.md inside each folder with today on top.'))
+          .addToggle((t) =>
+            t.setValue(s.monthIndex !== false).onChange(async (v) => {
+              s.monthIndex = v;
+              await this.plugin.saveSettings();
+              if (v) await updateMonthIndex(this.app, s, moment().format('YYYY-MM-DD'));
+            })
+          );
 
-    group(tr('微信 / QQ 中转收件箱', 'Chat-app relay inbox'), s.relayUrl ? tr('已配置。', 'Configured.') : tr('不用保持收起即可。', 'Leave collapsed if unused.'), !!s.relayUrl, (box) => {
+        new Setting(box)
+          .setName(tr('写入笔记属性（Frontmatter）', 'Write note properties'))
+          .setDesc(tr('把每日汇总写进 frontmatter，供 Dataview 查询。', 'Write daily totals to frontmatter for Dataview.'))
+          .addToggle((t) =>
+            t.setValue(!!s.writeFrontmatter).onChange(async (v) => {
+              s.writeFrontmatter = v;
+              await this.plugin.saveSettings();
+            })
+          );
+
+        new Setting(box)
+          .setName(tr('一周从哪天开始', 'Week starts on'))
+          .setDesc(tr('影响柱状图与月历排布。', 'Affects weekly bars and the calendar.'))
+          .addDropdown((dd) =>
+            dd
+              .addOptions({ sunday: tr('周日', 'Sunday'), monday: tr('周一', 'Monday') })
+              .setValue(s.weekStart || 'sunday')
+              .onChange(async (v) => {
+                s.weekStart = v;
+                await this.plugin.saveSettings();
+                this.plugin.refreshDashboard();
+              })
+          );
+      }
+    );
+
+    /* ================= 5. 界面与外观 ================= */
+    containerEl.createEl('h3', { text: tr('界面与外观', 'Appearance') });
+
+    new Setting(containerEl)
+      .setName(tr('界面语言', 'Language'))
+      .setDesc(tr('切换插件界面语言；命令面板名称在重启 Obsidian 后更新。', 'Plugin UI language. Command names update after restart.'))
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ auto: tr('跟随 Obsidian', 'Follow Obsidian'), zh: '简体中文', en: 'English' })
+          .setValue(s.language || 'auto')
+          .onChange(async (v) => {
+            s.language = v;
+            setLang(v);
+            await this.plugin.saveSettings();
+            this.plugin.refreshAllViews();
+            this.display();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName(tr('配色风格', 'Color style'))
+      .setDesc(tr('「温润手账」采用暖纸层次与低饱和食材色系；「跟随主题」沿用当前主题色。', '"Warm journal" uses soft paper tones; "Follow theme" uses Obsidian\u2019s accent.'))
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ botanical: tr('温润自然手账（默认）', 'Warm journal (default)'), obsidian: tr('跟随 Obsidian 主题色', 'Follow Obsidian theme') })
+          .setValue(s.styleTheme === 'obsidian' ? 'obsidian' : 'botanical')
+          .onChange(async (v) => {
+            s.styleTheme = v;
+            await this.plugin.saveSettings();
+            applyScale(containerEl, s);
+            this.plugin.refreshAllViews();
+          })
+      );
+
+    new Setting(containerEl)
+      .setName(tr('界面字号', 'UI scale'))
+      .setDesc(tr('等比调节面板、卡片与弹窗中的文字和圆环比例。', 'Scales typography and rings across dashboard, cards and modals.'))
+      .addDropdown((dd) =>
+        dd
+          .addOptions({ '0.9': tr('紧凑', 'Compact'), '1': tr('标准', 'Default'), '1.15': tr('偏大', 'Large'), '1.3': tr('特大', 'Extra large') })
+          .setValue(String(s.fontScale === 1.12 ? 1.15 : s.fontScale === 1.25 ? 1.3 : s.fontScale || 1))
+          .onChange(async (v) => {
+            s.fontScale = Number(v) || 1;
+            await this.plugin.saveSettings();
+            applyScale(containerEl, s);
+            this.plugin.refreshAllViews();
+          })
+      );
+
+    group(
+      tr('卡片显示细节', 'Card display options'),
+      tr('控制进度百分比、AI 点评与备注的显隐。', 'Toggle percentages, AI tips and notes on cards.'),
+      false,
+      (box) => {
+        for (const [key, name, desc] of [
+          ['showPercent', tr('显示进度百分比', 'Show percentages'), tr('面板四项指标环中央的百分比数字。', 'Percent labels inside dashboard rings.')],
+          ['showTips', tr('显示 AI 建议', 'Show AI tips'), tr('笔记卡片底部的饮食点评便签条。', 'Short AI comment under each meal card.')],
+          ['showCaptions', tr('显示备注', 'Show notes'), tr('笔记卡片底部的斜体补充说明。', 'Your own note under each meal card.')],
+        ]) {
+          new Setting(box)
+            .setName(name)
+            .setDesc(desc)
+            .addToggle((t) =>
+              t.setValue(s[key] !== false).onChange(async (v) => {
+                s[key] = v;
+                await this.plugin.saveSettings();
+                this.plugin.refreshAllViews();
+              })
+            );
+        }
+      }
+    );
+
+    /* ================= 6. 更多与关于 ================= */
+    containerEl.createEl('h3', { text: tr('更多与关于', 'More & about') });
+
+    group(tr('微信 / QQ 云端收件箱（可选）', 'Cloud relay inbox (optional)'), s.relayUrl ? tr('已配置。', 'Configured.') : tr('不用保持收起即可。', 'Leave collapsed if unused.'), !!s.relayUrl, (box) => {
       new Setting(box)
         .setName(tr('中转地址', 'Relay URL'))
         .setDesc(tr('自建 relay 服务地址。', 'Your self-hosted relay URL.'))
@@ -5692,14 +5786,12 @@ class MealJournalSettingTab extends PluginSettingTab {
         );
     });
 
-    /* ================= 6. Pro（预留位置，当前不启用） ================= */
-    containerEl.createEl('h3', { text: 'Meal Journal Pro' });
     const proRow = new Setting(containerEl)
-      .setName(tr('Pro 增强版（规划中）', 'Pro (planned)'))
+      .setName(tr('Meal Journal Pro（规划中）', 'Meal Journal Pro (planned)'))
       .setDesc(
         tr(
-          '免配置 API Key 的官方识别通道、国内连锁品牌精准营养库、官方微信随手拍同步等云端服务。本地功能永久免费。',
-          'Hosted recognition without your own key, a curated restaurant/brand nutrition database and an official chat-app inbox. Local features stay free forever.'
+          '免配置 Key 的官方识别通道、国内连锁品牌精准营养库、官方微信同步等云端服务。本地功能永久免费。',
+          'Hosted recognition without your own key, curated brand nutrition DB and official chat-app sync. Local features stay free forever.'
         )
       )
       .addButton((b) => b.setButtonText(isProEnabled() ? tr('已启用', 'Active') : tr('敬请期待', 'Coming soon')).setDisabled(true));
@@ -6014,25 +6106,65 @@ class MealJournalPlugin extends Plugin {
   }
 
   /**
-   * 按「年/月」整理：路径模板若还是扁平结构，先换成 年/月 结构，
-   * 再把插件管理目录里的每日记录移动到新位置（fileManager.renameFile 会同步更新双链）。
+   * 弹窗确认后实时切换目录格式，并双向迁移所有已有饮食笔记 + 清理空子目录。
+   * 支持在「按年/月 ↔ 按年 ↔ 平铺 ↔ 自定义」之间随时来回无损切换。
    */
-  async organizeFiles(showNotice) {
-    const tplNow = String(this.settings.fileTemplate || '').trim() || DEFAULT_SETTINGS.fileTemplate;
-    const root = templateRoot(tplNow);
-    if (!root) {
-      notify(tr('路径模板没有独立的根文件夹（如 MealLog/），为避免误移动其它笔记，已跳过整理。', 'Your path template has no dedicated root folder (e.g. MealLog/). Skipped to avoid moving other notes.'), 5000);
+  async promptSwitchFolderTemplate(nextTpl) {
+    const cleanTpl = String(nextTpl || '').trim() || NEW_TEMPLATE;
+    const oldTpl = String(this.settings.fileTemplate || '').trim() || NEW_TEMPLATE;
+    const files = this.managedDayFiles();
+    const pending = [];
+
+    for (const f of files) {
+      const m = f.basename.match(/^(\d{4}-\d{2}-\d{2})$/);
+      if (!m) continue;
+      const target = normalizePath(applyTemplate(cleanTpl, mdate(m[1])));
+      if (target !== f.path) pending.push({ file: f, dateStr: m[1], target });
+    }
+
+    if (!pending.length) {
+      this.settings.fileTemplate = cleanTpl;
+      this.settings.layoutPrompted = true;
+      await this.saveSettings();
+      notify(tr('已切换目录格式', 'Folder layout updated'));
       return { moved: 0, skipped: 0 };
     }
-    if (!/\{\{\s*date\s*:\s*YYYY\s*\}\}\s*\//.test(tplNow)) {
-      this.settings.fileTemplate = `${root}/{{date:YYYY}}/{{date:MM}}/{{date:YYYY-MM-DD}}.md`;
-    }
+
+    const sampleBefore = normalizePath(applyTemplate(oldTpl, moment()));
+    const sampleAfter = normalizePath(applyTemplate(cleanTpl, moment()));
+    const ok = await new ConfirmModal(
+      this.app,
+      {
+        title: tr('切换目录格式并实时迁移？', 'Switch layout & move files?'),
+        body: tr(
+          `示例：${sampleBefore}\n　→　${sampleAfter}\n\n将实时移动 ${pending.length} 篇饮食笔记（双链自动更新，空子文件夹自动清理）。`,
+          `Example:\n${sampleBefore}\n→ ${sampleAfter}\n\n${pending.length} meal log(s) will be moved now (links update automatically, empty subfolders are cleaned up).`
+        ),
+        cta: tr('立即切换并迁移', 'Switch & move'),
+        safe: true,
+      },
+      this
+    ).openAndWait();
+    if (!ok) return { moved: 0, skipped: 0 };
+
+    return this.applyFolderTemplate(cleanTpl, true);
+  }
+
+  async applyFolderTemplate(nextTpl, showNotice) {
+    const oldRoot = templateRoot(this.settings.fileTemplate);
+    const cleanTpl = String(nextTpl || '').trim() || NEW_TEMPLATE;
+    const files = this.managedDayFiles();
+
+    this.settings.fileTemplate = cleanTpl;
     this.settings.layoutPrompted = true;
     await this.saveSettings();
 
+    const oldFolders = new Set();
+    const movedDates = [];
     let moved = 0;
     let skipped = 0;
-    for (const f of this.managedDayFiles()) {
+
+    for (const f of files) {
       const m = f.basename.match(/^(\d{4}-\d{2}-\d{2})$/);
       if (!m) continue;
       const target = this.dayPath(m[1]);
@@ -6044,22 +6176,74 @@ class MealJournalPlugin extends Plugin {
           skipped++;
           continue;
         }
+        const prevDir = f.parent ? f.parent.path : '';
+        if (prevDir) oldFolders.add(prevDir);
         await ensureFolder(this.app, target.split('/').slice(0, -1).join('/'));
         await this.app.fileManager.renameFile(f, target);
+        movedDates.push(m[1]);
         moved++;
       } catch (e) {
         skipped++;
         console.error('[meal-journal] move failed', f.path, e);
       }
     }
+
+    // 清理旧目录里失去日记文件的 00-Index.md，并删除变空的子文件夹（绝不删根目录或非空目录）
+    const sortedDirs = Array.from(oldFolders).sort((a, b) => b.split('/').length - a.split('/').length);
+    for (const dir of sortedDirs) {
+      if (!dir || dir === oldRoot) continue;
+      try {
+        const idxFile = this.app.vault.getAbstractFileByPath(normalizePath(`${dir}/00-Index.md`));
+        const stillHasLogs = this.app.vault
+          .getMarkdownFiles()
+          .some((x) => x.parent && x.parent.path === dir && /^\d{4}-\d{2}-\d{2}$/.test(x.basename));
+        if (idxFile && idxFile instanceof TFile && !stillHasLogs) {
+          await this.app.vault.delete(idxFile);
+        }
+        // 逐级向上清理空子目录，直到 oldRoot 停住
+        let cur = dir;
+        while (cur && cur !== oldRoot && (!oldRoot || cur.indexOf(oldRoot + '/') === 0)) {
+          const folderObj = this.app.vault.getAbstractFileByPath(cur);
+          if (folderObj && Array.isArray(folderObj.children) && folderObj.children.length === 0) {
+            await this.app.vault.delete(folderObj);
+            cur = cur.split('/').slice(0, -1).join('/');
+          } else {
+            break;
+          }
+        }
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    // 在新目录刷新索引（按涉及到的新目录去重）
+    if (this.settings.monthIndex !== false && movedDates.length) {
+      const seenFolders = new Set();
+      for (const ds of movedDates) {
+        const folder = this.dayPath(ds).split('/').slice(0, -1).join('/');
+        if (seenFolders.has(folder)) continue;
+        seenFolders.add(folder);
+        await updateMonthIndex(this.app, this.settings, ds);
+      }
+    }
+
     if (showNotice) {
       notify(
-        tr(`已整理：移动 ${moved} 个文件${skipped ? `，跳过 ${skipped} 个（目标已存在或出错）` : ''}`, `Organized: moved ${moved} file(s)${skipped ? `, skipped ${skipped}` : ''}`),
-        4000
+        tr(
+          `目录格式已更新：移动 ${moved} 篇记录${skipped ? `，跳过 ${skipped} 篇` : ''}`,
+          `Folder layout updated: moved ${moved} log(s)${skipped ? `, skipped ${skipped}` : ''}`
+        ),
+        3500
       );
     }
     this.refreshDashboard();
     return { moved, skipped };
+  }
+
+  /** 兼容旧命令与迁移弹窗：一键整理为按年/月目录 */
+  async organizeFiles(showNotice) {
+    const root = templateRoot(this.settings.fileTemplate) || 'MealLog';
+    return this.applyFolderTemplate(buildFolderTemplate(root, 'ymd'), showNotice);
   }
 
   /** 文件列表按创建时间倒序（新→旧）。这是 Obsidian 文件列表自身的设置，作用于整个库 */

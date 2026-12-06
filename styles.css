@@ -30,14 +30,14 @@
   --mj-r-lg: 15px;
   --mj-r-full: 9999px;
 
-  /* 界面字号缩放 */
+  /* 界面字号缩放（默认档位舒展易读，放大大档位不被过早截断） */
   --mj-scale: 1;
-  --mj-fs-caption: calc(11px * var(--mj-scale));
-  --mj-fs-footnote: calc(13px * var(--mj-scale));
-  --mj-fs-subhead: calc(15px * var(--mj-scale));
-  --mj-fs-headline: calc(17px * var(--mj-scale));
-  --mj-fs-title3: calc(20px * var(--mj-scale));
-  --mj-fs-title2: calc(22px * var(--mj-scale));
+  --mj-fs-caption: calc(12.5px * var(--mj-scale));
+  --mj-fs-footnote: calc(14px * var(--mj-scale));
+  --mj-fs-subhead: calc(16px * var(--mj-scale));
+  --mj-fs-headline: calc(18px * var(--mj-scale));
+  --mj-fs-title3: calc(21px * var(--mj-scale));
+  --mj-fs-title2: calc(24px * var(--mj-scale));
 
   /* 缓动：干脆跟手，克制不拖沓 */
   --mj-ease-smooth: cubic-bezier(0.22, 1, 0.36, 1);
@@ -1292,7 +1292,7 @@
 
 .mj-dash .mj-stat-tag {
   color: var(--text-faint);
-  font-size: calc(10px * var(--mj-scale));
+  font-size: calc(11.5px * var(--mj-scale));
   font-weight: 500;
 }
 
@@ -1309,18 +1309,18 @@
 
 .mj-dash .mj-stat-val {
   color: var(--text-normal);
-  font-size: min(calc(24px * var(--mj-scale)), 28px);
+  font-size: min(calc(27px * var(--mj-scale)), 36px);
   font-weight: 700;
-  line-height: 1.1;
+  line-height: 1.08;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
 }
 
 .mj-dash .mj-stat-sub {
-  margin-top: 3px;
+  margin-top: 4px;
   color: var(--text-muted);
-  font-size: calc(10px * var(--mj-scale));
-  line-height: 1.2;
+  font-size: calc(11.5px * var(--mj-scale));
+  line-height: 1.25;
   font-variant-numeric: tabular-nums;
 }
 
@@ -1341,9 +1341,9 @@
 }
 
 .mj-dash .mj-ring-sm {
-  flex: 0 0 calc(46px * var(--mj-scale));
-  width: calc(46px * var(--mj-scale));
-  height: calc(46px * var(--mj-scale));
+  flex: 0 0 min(calc(52px * var(--mj-scale)), 66px);
+  width: min(calc(52px * var(--mj-scale)), 66px);
+  height: min(calc(52px * var(--mj-scale)), 66px);
 }
 
 .mj-dash .mj-ring {
@@ -1376,7 +1376,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: calc(10px * var(--mj-scale));
+  font-size: min(calc(11.5px * var(--mj-scale)), 14px);
   font-weight: 700;
   line-height: 1;
   font-variant-numeric: tabular-nums;
@@ -1605,7 +1605,7 @@
 }
 
 .mj-dash .mj-meal-left {
-  flex: 0 0 42px;
+  flex: 0 0 48px;
   text-align: left;
 }
 
@@ -1632,7 +1632,7 @@
 .mj-dash .mj-meal-names {
   overflow: hidden;
   color: var(--text-normal);
-  font-size: var(--mj-fs-footnote);
+  font-size: var(--mj-fs-subhead);
   font-weight: 500;
   line-height: 1.35;
   text-overflow: ellipsis;
@@ -1666,7 +1666,7 @@
 
 .mj-dash .mj-meal-cal-val {
   color: var(--text-normal);
-  font-size: var(--mj-fs-subhead);
+  font-size: var(--mj-fs-headline);
   font-weight: 600;
   line-height: 1.1;
   font-variant-numeric: tabular-nums;
@@ -1857,9 +1857,9 @@
 
 .mj-note .mj-note-ring {
   position: relative;
-  flex: 0 0 calc(100px * var(--mj-scale));
-  width: calc(100px * var(--mj-scale));
-  height: calc(100px * var(--mj-scale));
+  flex: 0 0 min(calc(112px * var(--mj-scale)), 136px);
+  width: min(calc(112px * var(--mj-scale)), 136px);
+  height: min(calc(112px * var(--mj-scale)), 136px);
 }
 
 .mj-note .mj-ring {
@@ -1910,7 +1910,7 @@
 
 .mj-note .mj-note-kcal {
   color: var(--text-normal);
-  font-size: min(calc(22px * var(--mj-scale)), 25px);
+  font-size: min(calc(25px * var(--mj-scale)), 32px);
   font-weight: 700;
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
@@ -1918,7 +1918,7 @@
 
 .mj-note .mj-note-sub {
   color: var(--text-muted);
-  font-size: min(calc(10px * var(--mj-scale)), 11px);
+  font-size: min(calc(11.5px * var(--mj-scale)), 13.5px);
   white-space: nowrap;
 }
 
@@ -2301,16 +2301,16 @@
 
 .mj-note .mj-note-food-name {
   color: var(--text-normal);
-  font-size: var(--mj-fs-footnote);
+  font-size: var(--mj-fs-subhead);
   font-weight: 600;
-  line-height: 1.35;
+  line-height: 1.4;
   word-break: break-word;
 }
 
 .mj-note .mj-note-food-portion {
   margin-left: 6px;
   color: var(--text-muted);
-  font-size: var(--mj-fs-caption);
+  font-size: var(--mj-fs-footnote);
   font-weight: 400;
 }
 
@@ -2322,7 +2322,7 @@
 
 .mj-note .mj-note-food-kcal {
   color: var(--text-normal);
-  font-size: var(--mj-fs-footnote);
+  font-size: var(--mj-fs-subhead);
   font-weight: 600;
   white-space: nowrap;
 }
@@ -2331,9 +2331,9 @@
   display: flex;
   justify-content: flex-end;
   gap: 8px;
-  margin-top: 2px;
+  margin-top: 3px;
   color: var(--text-muted);
-  font-size: calc(10.5px * var(--mj-scale));
+  font-size: calc(12px * var(--mj-scale));
 }
 
 .mj-note .mj-mk-c { color: var(--mj-c); font-weight: 700; margin-right: 1px; }
@@ -2346,12 +2346,12 @@
   align-items: flex-start;
   gap: 8px;
   margin-top: var(--mj-sp-3);
-  padding: 8px 12px;
+  padding: 9px 13px;
   border-left: 2.5px solid var(--mj-accent);
   border-radius: 0 var(--mj-r-sm) var(--mj-r-sm) 0;
   background: var(--mj-subtle);
   color: var(--text-muted);
-  font-size: var(--mj-fs-caption);
+  font-size: var(--mj-fs-footnote);
   line-height: 1.55;
 }
 
@@ -2662,7 +2662,7 @@
 .mj-modal .mj-cal-kcal {
   position: relative;
   color: var(--text-muted);
-  font-size: 10px;
+  font-size: calc(11px * var(--mj-scale));
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
@@ -3487,6 +3487,41 @@
   justify-content: flex-start;
   width: 100%;
   margin-top: var(--mj-sp-2);
+}
+
+/* 设置页：目录格式实时切换按钮组 */
+.mj-settings .mj-layout-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.mj-settings .mj-layout-btn {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-full);
+  background: var(--mj-subtle);
+  color: var(--text-muted);
+  font-family: inherit;
+  font-size: var(--mj-fs-caption);
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+  transition: background-color 140ms ease, color 140ms ease, border-color 140ms ease;
+}
+
+.mj-settings .mj-layout-btn.is-active {
+  border-color: transparent;
+  background: var(--mj-accent);
+  color: var(--mj-accent-fg);
+}
+
+.mj-settings .mj-layout-preview {
+  margin-top: 6px;
+  font-family: var(--font-monospace);
+  font-size: 12px;
+  color: var(--mj-accent);
 }
 
 /* ------------------------------------------------------------------
