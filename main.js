@@ -38,13 +38,13 @@ function resolveLang(pref) {
   if (pref === 'zh' || pref === 'en') return pref;
   let ui = '';
   try {
-    ui = String(window.localStorage.getItem('language') || '');
+    ui = String((moment && moment.locale && moment.locale()) || '');
   } catch (e) {
     ui = '';
   }
   if (!ui) {
     try {
-      ui = String((moment && moment.locale && moment.locale()) || '');
+      ui = String((document && document.documentElement && document.documentElement.lang) || (navigator && navigator.language) || '');
     } catch (e) {
       ui = '';
     }
@@ -1989,7 +1989,8 @@ class ImageLightbox extends Modal {
   }
 
   onOpen() {
-    const { modalEl, contentEl } = this;
+    const { containerEl, modalEl, contentEl } = this;
+    if (containerEl) containerEl.addClass('mj-lb-container');
     modalEl.addClass('mj-lb-shell');
     contentEl.addClass('mj-modal');
     contentEl.addClass('mj-lb-content');

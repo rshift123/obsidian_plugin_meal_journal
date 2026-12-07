@@ -350,7 +350,6 @@
   gap: 6px;
   overflow-x: auto;
   padding-bottom: 2px;
-  scrollbar-width: none;
 }
 
 :is(.mj-modal, .mj-dash) .mj-tpl-strip::-webkit-scrollbar {
@@ -1051,9 +1050,9 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .mj-dash .mj-dash-body,
-  .mj-dash .mj-dash-day.mj-title-swap {
-    animation: none !important;
+  .mj-dash .mj-dash-frame .mj-dash-body,
+  .mj-dash .mj-dash-head .mj-dash-day.mj-title-swap {
+    animation: none;
   }
 }
 
@@ -3226,7 +3225,7 @@
    图片大图预览（一体式暗色手账相框 + 原生 Obsidian Modal，一次退出）
    ------------------------------------------------------------------ */
 
-.modal-container:has(.mj-lb-shell) .modal-bg {
+.modal-container.mj-lb-container .modal-bg {
   background: rgba(14, 13, 12, 0.78);
   backdrop-filter: blur(5px);
 }
@@ -4736,12 +4735,12 @@
 
 /* 减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
-  .mj-modal *,
-  .mj-dash *,
-  .mj-note *,
-  .mj-modal-shell,
-  .mj-notice {
-    animation-duration: 0.01ms !important;
-    transition-duration: 0.01ms !important;
+  body .mj-modal *,
+  body .mj-dash *,
+  body .mj-note *,
+  body .mj-modal-shell,
+  body .mj-notice {
+    animation-duration: 0.01ms;
+    transition-duration: 0.01ms;
   }
 }
