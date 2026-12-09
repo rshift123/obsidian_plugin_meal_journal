@@ -2823,8 +2823,18 @@
 /* 统计视图切换：收敛为轻巧微位移（24px）而非整屏 100% 晃眼对冲 */
 .mj-modal .mj-cal-body {
   position: relative;
-  overflow: hidden;
+  /*
+   * 默认不裁内容。
+   * 之前一直是 overflow: hidden —— 动画打断时残留的固定高度会把下面半截
+   * 直接裁掉，而且因为高度是写死的，滚动条也不会出现，表现就是「页面滑不动」。
+   * 现在只有动画进行中（is-animating）才裁，结束后立刻恢复。
+   */
+  overflow: visible;
   transition: height 230ms var(--mj-ease-smooth);
+}
+
+.mj-modal .mj-cal-body.is-animating {
+  overflow: hidden;
 }
 
 .mj-modal .mj-view {

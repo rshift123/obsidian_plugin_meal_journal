@@ -4251,11 +4251,25 @@ class CalendarModal extends Modal {
   render(dir) {
     this._gen += 1;
     const body = this.bodyEl;
+    /*
+     * 先复位再量高度。
+     *
+     * 上一次动画被打断时（连续点「全部补剂」这类筛选胶囊非常容易发生），
+     * body.style.height 会停在某个固定像素上，配合 overflow:hidden 下半截
+     * 直接被裁掉 —— 高度是写死的，滚动条也不会出现，看着就是「页面滑不动」。
+     * 这里无条件清掉残留的高度和裁剪状态，再用自然高度做动画起点。
+     */
+    body.classList.remove('is-animating');
+    body.style.height = '';
     const prevH = body.offsetHeight || 0;
     const oldView = this.currentView || null;
     if (this._clearTimer) {
       clearTimeout(this._clearTimer);
       this._clearTimer = null;
+    }
+    if (this._safetyTimer) {
+      clearTimeout(this._safetyTimer);
+      this._safetyTimer = null;
     }
     Array.prototype.slice.call(body.querySelectorAll('.mj-view.mj-leaving')).forEach((n) => {
       if (n !== oldView && n.parentNode) n.parentNode.removeChild(n);
@@ -4287,6 +4301,7 @@ class CalendarModal extends Modal {
     }
 
     const slide = this.mode === 'month' && wasMonth && (dir === 1 || dir === -1);
+    body.classList.add('is-animating');
     body.style.height = `${prevH}px`;
     oldView.classList.add('mj-leaving');
     view.classList.add(slide ? (dir > 0 ? 'mj-from-right' : 'mj-from-left') : 'mj-fade');
@@ -4294,7 +4309,8 @@ class CalendarModal extends Modal {
 
     requestAnimationFrame(() => {
       view.classList.remove('mj-from-right', 'mj-from-left', 'mj-fade');
-      oldView.classList.add(slide ? (dir > 0 ? 'mj-to-left' : 'mj-to-right') : 'mj-fade-out');
+      if (slide) oldView.classList.add(dir > 0 ? 'mj-to-left' : 'mj-to-right');
+      else oldView.classList.add('mj-fade-out');
       body.style.height = `${view.offsetHeight}px`;
     });
 
@@ -4302,8 +4318,24 @@ class CalendarModal extends Modal {
     this._clearTimer = setTimeout(() => {
       if (oldView && oldView.parentNode) oldView.parentNode.removeChild(oldView);
       body.style.height = '';
+      body.classList.remove('is-animating');
       this._clearTimer = null;
     }, 250);
+
+    /*
+     * 兜底：无论如何 700ms 后一定把高度和裁剪状态复位。
+     *
+     * 主定时器在「动画还没跑完就点了下一个筛选胶囊」时会被清掉，
+     * 高度就永久停在固定像素上。有这一道保险，最坏也只是中间重叠一瞬，
+     * 不会出现「页面滑不动、下半截内容永远看不到」。
+     */
+    this._safetyTimer = setTimeout(() => {
+      if (this.bodyEl && this.bodyEl.isConnected) {
+        this.bodyEl.style.height = '';
+        this.bodyEl.classList.remove('is-animating');
+      }
+      this._safetyTimer = null;
+    }, 700);
   }
 
   updateMetricBtn() {
@@ -4510,12 +4542,14 @@ class CalendarModal extends Modal {
       box.title = tr('点击打开当天笔记', 'Open this day\u2019s note');
 
       const h1 = bodyEl.offsetHeight;
+      bodyEl.classList.add('is-animating');
       bodyEl.style.height = `${h0}px`;
       requestAnimationFrame(() => {
         bodyEl.style.height = `${h1}px`;
       });
       setTimeout(() => {
         bodyEl.style.height = '';
+        bodyEl.classList.remove('is-animating');
       }, 240);
 
       playDetailIn(box);
