@@ -4234,7 +4234,12 @@ class CalendarModal extends Modal {
     return num(row[this.metric]);
   }
 
-  /** lv3 为 80%~108% 黄金达标区，lv4 为超出目标 >8% 的柔和暖琥珀提示 */
+  /**
+   * 7 档居中现实色阶（以目标值为中心而非 0~目标线性等分）：
+   * lv1(<70% 明显偏少) · lv2(70-83% 偏少) · lv3(83-93% 略少) ·
+   * lv4(93-107% 合适达标) ·
+   * lv5(107-115% 略多) · lv6(115-125% 偏多) · lv7(>125% 明显超标)
+   */
   level(ds) {
     const v = this.metricValue(ds);
     if (v == null) return 0;
@@ -4242,10 +4247,44 @@ class CalendarModal extends Modal {
     if (!target) return 0;
     const r = v / target;
     if (r <= 0) return 0;
-    if (r < 0.45) return 1;
-    if (r < 0.8) return 2;
-    if (r <= 1.08) return 3;
-    return 4;
+    if (r < 0.7) return 1;
+    if (r < 0.83) return 2;
+    if (r < 0.93) return 3;
+    if (r <= 1.07) return 4;
+    if (r <= 1.15) return 5;
+    if (r <= 1.25) return 6;
+    return 7;
+  }
+
+  levelLabel(lv) {
+    const labels = [
+      '',
+      tr('明显偏少', 'Very low'),
+      tr('偏少', 'Low'),
+      tr('略少', 'Slightly low'),
+      tr('合适', 'On target'),
+      tr('略多', 'Slightly high'),
+      tr('偏多', 'High'),
+      tr('超标', 'Over'),
+    ];
+    return labels[lv] || '';
+  }
+
+  renderLegend(view) {
+    const legend = view.createDiv({ cls: 'mj-cal-legend' });
+    legend.createSpan({ text: tr('偏少', 'Low') });
+    for (const i of [1, 2, 3]) {
+      const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
+      cell.title = this.levelLabel(i);
+    }
+    legend.createSpan({ cls: 'mj-legend-mid', text: tr('合适', 'Target') });
+    const c4 = legend.createDiv({ cls: 'mj-heat-cell lv4' });
+    c4.title = this.levelLabel(4);
+    legend.createSpan({ cls: 'mj-legend-mid', text: tr('偏多', 'High') });
+    for (const i of [5, 6, 7]) {
+      const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
+      cell.title = this.levelLabel(i);
+    }
   }
 
   render(dir) {
@@ -4294,7 +4333,10 @@ class CalendarModal extends Modal {
     else if (this.mode === 'year') this.buildYear(view);
     else this.buildTrend(view);
 
-    if (!oldView || !oldView.parentNode) {
+    if (!oldView || !oldView.parentNode || isSupps) {
+      if (oldView && oldView.parentNode) oldView.parentNode.removeChild(oldView);
+      body.style.height = '';
+      body.classList.remove('is-animating');
       body.appendChild(view);
       this.currentView = view;
       return;
@@ -4462,7 +4504,8 @@ class CalendarModal extends Modal {
       if (ds > todayStr) cell.addClass('is-future');
       const mv = this.metricValue(ds);
       if (mv != null) cell.createSpan({ cls: 'mj-cal-kcal', text: String(this.fmtMetric(mv)) });
-      const label = mv != null ? `${ds}  ${this.fmtMetric(mv)} ${unit}` : `${ds}  ${tr('无记录', 'no log')}`;
+      const lvTxt = this.levelLabel(lv);
+      const label = mv != null ? `${ds}  ${this.fmtMetric(mv)} ${unit}${lvTxt ? ` · ${lvTxt}` : ''}` : `${ds}  ${tr('无记录', 'no log')}`;
       cell.title = label;
       cell.setAttribute('aria-label', label);
       cell.addEventListener('click', () => this.showDay(ds, cell));
@@ -4471,6 +4514,8 @@ class CalendarModal extends Modal {
     const filled = lead + daysInMonth;
     const tail = (7 - (filled % 7)) % 7;
     for (let i = 0; i < tail; i++) grid.createDiv({ cls: 'mj-cal-cell is-blank' });
+
+    this.renderLegend(view);
 
     this.detailEl = view.createDiv({ cls: 'mj-cal-detail' });
     this.detailEl.createDiv({
@@ -4795,11 +4840,13 @@ class CalendarModal extends Modal {
       for (let i = 0; i < 7; i++) {
         const d = moment().subtract(offset - (w * 7 + i), 'days');
         const ds = d.format('YYYY-MM-DD');
-        const c = col.createDiv({ cls: `mj-heat-cell lv${this.level(ds)}` });
+        const lv = this.level(ds);
+        const c = col.createDiv({ cls: `mj-heat-cell lv${lv}` });
         if (ds === todayStr) c.addClass('is-today');
         if (ds > todayStr) c.addClass('is-future');
         const mv = this.metricValue(ds);
-        c.title = mv != null ? `${ds}  ${this.fmtMetric(mv)} ${unit}` : `${ds}  ${tr('无记录', 'no log')}`;
+        const lvTxt = this.levelLabel(lv);
+        c.title = mv != null ? `${ds}  ${this.fmtMetric(mv)} ${unit}${lvTxt ? ` · ${lvTxt}` : ''}` : `${ds}  ${tr('无记录', 'no log')}`;
       }
     }
 
@@ -4808,12 +4855,7 @@ class CalendarModal extends Modal {
       wrap.scrollLeft = wrap.scrollWidth;
     }, 0);
 
-    const legend = view.createDiv({ cls: 'mj-cal-legend' });
-    legend.createSpan({ text: tr('偏少', 'Low') });
-    for (let i = 0; i <= 3; i++) legend.createDiv({ cls: `mj-heat-cell lv${i}` });
-    legend.createSpan({ text: tr('达标', 'On target') });
-    legend.createDiv({ cls: 'mj-heat-cell lv4' });
-    legend.createSpan({ text: tr('略超', 'Over') });
+    this.renderLegend(view);
   }
 
   renderSuppPills(view, names) {
