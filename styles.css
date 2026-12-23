@@ -4778,6 +4778,447 @@
   }
 }
 
+/* ==================================================================
+ * Bencho 风格微点阵质感、Label Input 打字增强与独立「每日打卡」模块
+ * ================================================================== */
+
+.mj-dash,
+.mj-modal {
+  background-image: radial-gradient(color-mix(in srgb, var(--text-normal) 5.5%, transparent) 1px, transparent 1px);
+  background-size: 18px 18px;
+}
+
+/* Bencho Label Input（聚焦/有值时标签弹簧上浮嵌入上边框缺口） */
+.mj-modal .mj-bencho-field {
+  margin: 0 0 var(--mj-sp-3);
+}
+
+.mj-modal .mj-label-field {
+  position: relative;
+  border-radius: 14px;
+  background: var(--mj-surface);
+  border: 1.5px solid var(--mj-border-strong);
+  transition: border-color 180ms ease, box-shadow 180ms ease;
+}
+
+.mj-modal .mj-bencho-field.is-focused .mj-label-field {
+  border-color: var(--mj-accent);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--mj-accent) 16%, transparent);
+}
+
+.mj-modal .mj-label-field .mj-caption {
+  display: block;
+  width: 100%;
+  min-height: 60px;
+  padding: 15px 56px 10px 14px;
+  border: none;
+  border-radius: 14px;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-subhead);
+  line-height: 1.45;
+  resize: none;
+  box-shadow: none;
+}
+
+.mj-modal .mj-label-field .mj-caption:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.mj-modal .mj-float-label {
+  position: absolute;
+  top: 15px;
+  left: 12px;
+  right: 52px;
+  padding: 0 5px;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-footnote);
+  line-height: 1.25;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  pointer-events: none;
+  transform-origin: left center;
+  transition: transform 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    top 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    color 160ms ease,
+    background-color 160ms ease;
+}
+
+.mj-modal .mj-bencho-field.is-focused .mj-float-label,
+.mj-modal .mj-bencho-field.has-value .mj-float-label {
+  top: -8px;
+  right: auto;
+  max-width: calc(100% - 28px);
+  background: var(--mj-card);
+  color: var(--mj-accent);
+  font-weight: 600;
+  transform: scale(0.84);
+}
+
+.mj-modal .mj-label-field .mj-caption-done {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  padding: 3px 9px;
+  border: 1px solid var(--mj-border);
+  border-radius: 999px;
+  background: var(--mj-subtle);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 150ms ease;
+}
+
+.mj-modal .mj-bencho-field.is-focused .mj-caption-done {
+  opacity: 1;
+  pointer-events: auto;
+}
+
+/* 打字快捷份量胶囊 */
+.mj-modal .mj-type-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.mj-modal .mj-type-chip {
+  min-height: 25px;
+  padding: 2px 9px;
+  border: 1px solid var(--mj-border);
+  border-radius: 999px;
+  background: var(--mj-surface);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 140ms ease,
+    border-color 140ms ease,
+    color 140ms ease;
+}
+
+.mj-modal .mj-type-chip:hover {
+  border-color: var(--mj-accent);
+  color: var(--text-normal);
+  background: var(--mj-accent-soft);
+}
+
+.mj-modal .mj-type-chip:active {
+  transform: scale(0.93);
+}
+
+/* 0 Token 本地食材联想直出条 */
+.mj-modal .mj-type-suggest {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  margin-top: 7px;
+}
+
+.mj-modal .mj-type-suggest.is-empty {
+  display: none;
+}
+
+.mj-modal .mj-suggest-pill {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  width: 100%;
+  padding: 7px 11px;
+  border: 1px solid color-mix(in srgb, var(--mj-accent) 34%, var(--mj-border));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--mj-accent) 9%, var(--mj-surface));
+  color: var(--text-normal);
+  text-align: left;
+  cursor: pointer;
+  transition: transform 150ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 150ms ease;
+}
+
+.mj-modal .mj-suggest-pill:hover {
+  background: color-mix(in srgb, var(--mj-accent) 16%, var(--mj-surface));
+}
+
+.mj-modal .mj-suggest-pill:active {
+  transform: scale(0.985);
+}
+
+.mj-modal .mj-suggest-bolt {
+  flex: 0 0 auto;
+  font-size: 13px;
+}
+
+.mj-modal .mj-suggest-name {
+  flex: 1 1 auto;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 600;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.mj-modal .mj-suggest-cal {
+  flex: 0 0 auto;
+  color: var(--mj-accent);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+/* ==================================================================
+ * 侧边栏独立「每日打卡」模块（Bencho Inline Task / Check-in Card）
+ * ================================================================== */
+
+.mj-dash .mj-checkin-card {
+  margin-bottom: var(--mj-sp-3);
+  padding: 12px 14px 10px;
+  border: 1px solid var(--mj-border);
+  border-radius: var(--mj-r-lg);
+  background: var(--mj-surface);
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.03);
+}
+
+.mj-dash .mj-ci-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+}
+
+.mj-dash .mj-ci-title {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-footnote);
+  font-weight: 700;
+}
+
+.mj-dash .mj-ci-ico {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1em;
+}
+
+.mj-dash .mj-ci-badge {
+  padding: 2px 9px;
+  border-radius: 999px;
+  background: var(--mj-subtle);
+  color: var(--text-muted);
+  font-size: 11.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  transition: background-color 180ms ease, color 180ms ease;
+}
+
+.mj-dash .mj-ci-badge.is-all-done {
+  background: var(--mj-accent);
+  color: var(--mj-accent-fg);
+}
+
+.mj-dash .mj-ci-list {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.mj-dash .mj-ci-empty {
+  padding: 6px 2px 8px;
+  color: var(--text-faint);
+  font-size: var(--mj-fs-caption);
+  line-height: 1.45;
+}
+
+.mj-dash .mj-ci-item {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 6px 5px 8px;
+  border: 1px solid transparent;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--mj-subtle) 65%, transparent);
+  transition: background-color 160ms ease, border-color 160ms ease, transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1);
+}
+
+.mj-dash .mj-ci-item:hover {
+  border-color: var(--mj-border);
+  background: var(--mj-subtle);
+}
+
+.mj-dash .mj-ci-item.is-on {
+  border-color: color-mix(in srgb, var(--mj-accent) 26%, transparent);
+  background: color-mix(in srgb, var(--mj-accent) 10%, var(--mj-surface));
+}
+
+.mj-dash .mj-ci-toggle {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  text-align: left;
+  box-shadow: none;
+  cursor: pointer;
+}
+
+.mj-dash .mj-ci-box {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.6px solid var(--mj-border-strong);
+  border-radius: 6px;
+  background: var(--mj-surface);
+  color: #fff;
+  font-size: 12px;
+  font-weight: 800;
+  line-height: 1;
+  transition: transform 180ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.mj-dash .mj-ci-item.is-on .mj-ci-box {
+  border-color: var(--mj-accent);
+  background: var(--mj-accent);
+  transform: scale(1.06);
+}
+
+.mj-dash .mj-ci-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  font-size: var(--mj-fs-footnote);
+  font-weight: 500;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  transition: color 160ms ease, opacity 160ms ease;
+}
+
+.mj-dash .mj-ci-item.is-on .mj-ci-name {
+  color: var(--mj-accent);
+  font-weight: 600;
+}
+
+.mj-dash .mj-ci-rm {
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  min-height: 0;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-faint);
+  font-size: 14px;
+  line-height: 1;
+  box-shadow: none;
+  opacity: 0.42;
+  cursor: pointer;
+  transition: opacity 140ms ease, color 140ms ease, background-color 140ms ease;
+}
+
+.mj-dash .mj-ci-item:hover .mj-ci-rm,
+.mj-dash .mj-ci-rm:focus {
+  opacity: 0.95;
+}
+
+.mj-dash .mj-ci-rm:hover {
+  background: var(--mj-fill);
+  color: var(--mj-over);
+}
+
+/* Bencho 风格底部内联快速新增行 */
+.mj-dash .mj-ci-add {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 8px;
+  padding: 5px 6px 5px 8px;
+  border: 1px dashed var(--mj-border-strong);
+  border-radius: 11px;
+  background: transparent;
+  transition: border-color 160ms ease, background-color 160ms ease;
+}
+
+.mj-dash .mj-ci-add:focus-within {
+  border-style: solid;
+  border-color: var(--mj-accent);
+  background: var(--mj-card);
+}
+
+.mj-dash .mj-ci-add-box {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  border: 1.5px dashed var(--mj-border-strong);
+  border-radius: 6px;
+  color: var(--text-faint);
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+}
+
+.mj-dash .mj-ci-add-input {
+  flex: 1 1 auto;
+  min-width: 0;
+  height: 26px;
+  padding: 0 2px;
+  border: none;
+  background: transparent;
+  color: var(--text-normal);
+  font-size: var(--mj-fs-caption);
+  box-shadow: none;
+}
+
+.mj-dash .mj-ci-add-input:focus {
+  outline: none;
+  box-shadow: none;
+}
+
+.mj-dash .mj-ci-add-btn {
+  flex: 0 0 auto;
+  min-height: 24px;
+  padding: 2px 10px;
+  border: 1px solid var(--mj-border);
+  border-radius: 999px;
+  background: var(--mj-subtle);
+  color: var(--text-normal);
+  font-size: 11.5px;
+  font-weight: 600;
+  box-shadow: none;
+  cursor: pointer;
+  transition: transform 140ms cubic-bezier(0.34, 1.56, 0.64, 1), background-color 140ms ease;
+}
+
+.mj-dash .mj-ci-add-btn:hover {
+  background: var(--mj-accent);
+  border-color: var(--mj-accent);
+  color: var(--mj-accent-fg);
+}
+
+.mj-dash .mj-ci-add-btn:active {
+  transform: scale(0.94);
+}
+
 /* 减少动态效果偏好 */
 @media (prefers-reduced-motion: reduce) {
   body .mj-modal *,

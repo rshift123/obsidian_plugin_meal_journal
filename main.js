@@ -144,7 +144,7 @@ function buildMetrics(settings) {
   }
   if (settings.trackHabits) {
     list.push({ k: 'water', label: tr('饮水', 'Water'), unit: 'ml', icon: 'droplets' });
-    list.push({ k: 'supps', label: tr('补剂', 'Supps'), unit: tr('打卡', 'Check-in'), icon: 'pill' });
+    list.push({ k: 'supps', label: tr('打卡', 'Check-ins'), unit: tr('习惯', 'Habits'), icon: 'check-circle' });
   }
   return list;
 }
@@ -200,6 +200,7 @@ const DEFAULT_SETTINGS = {
   // ---- 界面 ----
   language: 'auto',
   iconStyle: 'emoji',
+  soundEffects: true,
 
   // ---- AI ----
   apiBase: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
@@ -608,12 +609,58 @@ const FOOD_EMOJI_ICONS = {
   candy: '🍬',
   salt: '🧂',
   pill: '💊',
+  'check-circle': '✅',
 };
+
+let SOUND_ON = true;
+let _mjAudioCtx = null;
+
+/** Bencho 风格极简 Web Audio 触感微音效（零外部音频文件） */
+function playUiSound(kind) {
+  if (!SOUND_ON) return;
+  try {
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    if (!_mjAudioCtx) _mjAudioCtx = new AC();
+    const ctx = _mjAudioCtx;
+    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
+    const now = ctx.currentTime;
+    const tone = (freq0, freq1, dur, gainPeak, delay, type) => {
+      const osc = ctx.createOscillator();
+      const g = ctx.createGain();
+      osc.type = type || 'sine';
+      const t0 = now + (delay || 0);
+      osc.frequency.setValueAtTime(freq0, t0);
+      if (freq1 && freq1 !== freq0) osc.frequency.exponentialRampToValueAtTime(freq1, t0 + dur);
+      g.gain.setValueAtTime(0.0001, t0);
+      g.gain.exponentialRampToValueAtTime(gainPeak, t0 + 0.008);
+      g.gain.exponentialRampToValueAtTime(0.0001, t0 + dur);
+      osc.connect(g);
+      g.connect(ctx.destination);
+      osc.start(t0);
+      osc.stop(t0 + dur + 0.015);
+    };
+    if (kind === 'check') {
+      tone(520, 660, 0.055, 0.045, 0, 'sine');
+      tone(740, 880, 0.07, 0.04, 0.042, 'triangle');
+    } else if (kind === 'uncheck') {
+      tone(440, 290, 0.055, 0.035, 0, 'sine');
+    } else if (kind === 'bloom') {
+      tone(523.25, 523.25, 0.11, 0.032, 0, 'sine');
+      tone(659.25, 659.25, 0.12, 0.03, 0.035, 'sine');
+      tone(783.99, 783.99, 0.14, 0.028, 0.07, 'triangle');
+    } else {
+      tone(560, 360, 0.032, 0.032, 0, 'triangle');
+    }
+  } catch (e) {
+    /* AudioContext 不可用时静默降级 */
+  }
+}
 
 const ICON_FALLBACK = {
   flame: '🔥', wheat: '🌾', drumstick: '🍗', droplet: '🥑',
   sunrise: '🌅', sun: '☀️', moon: '🌙', cookie: '🍪', lightbulb: '💡',
-  droplets: '💧', check: '✓', leaf: '🥬', candy: '🍬', salt: '🧂', pill: '💊',
+  droplets: '💧', check: '✓', leaf: '🥬', candy: '🍬', salt: '🧂', pill: '💊', 'check-circle': '✅',
   'corner-right-up': '↱', utensils: '🍴', 'layout-dashboard': '📊',
   bookmark: '☆', pencil: '✎', camera: '📷', image: '🖼️', 'scan-barcode': '▥',
   'trash-2': '🗑', plus: '+', 'calendar-days': '📅', 'chevron-down': '▾',
@@ -1101,6 +1148,84 @@ const FOOD_TABLE = [
   ['美式咖啡', 1, 0, 0.1, 0, 'americano,black coffee'],
   ['拿铁', 50, 4.8, 2.7, 2.5, 'latte'],
 ];
+
+/** 打字输入实时匹配：优先命中常用食物，其次命中内置 59 种单一食材库（支持解析克数/个数，0 Token 直装餐盘） */
+function parseQuickLocalMatches(text, templates) {
+  const raw = String(text || '').trim();
+  if (!raw || raw.length < 1) return [];
+  const low = raw.toLowerCase();
+  const out = [];
+  const seen = new Set();
+
+  // 1. 常用食物模糊命中
+  for (const t of Array.isArray(templates) ? templates : []) {
+    const nm = String((t && t.name) || '').trim();
+    if (!nm || seen.has(nm)) continue;
+    if (low.indexOf(nm.toLowerCase()) >= 0 || (raw.length >= 2 && nm.toLowerCase().indexOf(low) >= 0)) {
+      const sum = sumTotals(t.items || []);
+      out.push({
+        label: nm,
+        cal: round(sum.calories),
+        items: (t.items || []).map(cleanItem),
+        source: 'template',
+      });
+      seen.add(nm);
+      if (out.length >= 3) break;
+    }
+  }
+
+  // 2. 内置食材表命中 + 自动解析克数 / 常见单位
+  const gMatch = raw.match(/(\d+(?:\.\d+)?)\s*(?:g|克|ml|毫升)/i);
+  const cntMatch = raw.match(/(\d+(?:\.\d+)?)\s*(?:个|颗|片|碗|杯|份)/);
+  for (const row of FOOD_TABLE) {
+    if (out.length >= 3) break;
+    const baseName = row[0];
+    if (seen.has(baseName)) continue;
+    const aliases = [baseName].concat(String(row[5] || '').split(',').map((x) => x.trim()).filter(Boolean));
+    let hit = false;
+    for (const a of aliases) {
+      const al = a.toLowerCase();
+      if (al.length >= 2 && (low.indexOf(al) >= 0 || (raw.length >= 2 && al.indexOf(low) >= 0))) {
+        hit = true;
+        break;
+      }
+      if (al.length === 1 && low.indexOf(al) >= 0 && raw.length <= 8) {
+        hit = true;
+        break;
+      }
+    }
+    if (!hit) continue;
+    let grams = 100;
+    let portion = '100g';
+    if (gMatch) {
+      grams = Math.max(5, Math.min(2000, Number(gMatch[1]) || 100));
+      portion = `${round(grams)}g`;
+    } else if (cntMatch) {
+      const c = Math.max(0.5, Math.min(20, Number(cntMatch[1]) || 1));
+      const unitG = /鸡蛋|水煮蛋|煎蛋/.test(baseName) ? 55 : /米饭|糙米饭|面条|米粉/.test(baseName) ? 150 : /面包|吐司/.test(baseName) ? 40 : /牛奶|豆浆|拿铁|可乐|美式/.test(baseName) ? 250 : /苹果|香蕉|橙子/.test(baseName) ? 150 : 100;
+      grams = round(c * unitG);
+      portion = `${c}份 · ${grams}g`;
+    }
+    const factor = grams / 100;
+    const item = cleanItem({
+      name: baseName,
+      portion,
+      grams,
+      calories: round(row[1] * factor),
+      carbs: round(row[2] * factor),
+      protein: round(row[3] * factor),
+      fat: round(row[4] * factor),
+    });
+    out.push({
+      label: `${baseName} ${portion}`,
+      cal: item.calories,
+      items: [item],
+      source: 'local',
+    });
+    seen.add(baseName);
+  }
+  return out;
+}
 
 /** 用内置表匹配单一食材；精确名优先，其次最长的别名命中 */
 function matchFoodTable(name) {
@@ -1745,6 +1870,7 @@ async function commitPlateEntry(plugin, opts) {
   const day = await readDayPayload(plugin.app, plugin, dateStr);
   day.entries = [...day.entries, entry];
   const path = await writeDay(plugin.app, plugin.settings, dateStr, day);
+  playUiSound('bloom');
   return { entry, path, totals: sumTotals(day.entries) };
 }
 
@@ -2728,20 +2854,73 @@ class CaptureModal extends Modal {
     // 4. 餐盘
     this.plateEl = contentEl.createDiv();
 
-    // 5. 补充说明
-    const capWrap = contentEl.createDiv({ cls: 'mj-caption-wrap' });
-    const capHead = capWrap.createDiv({ cls: 'mj-caption-head' });
-    capHead.createSpan({ cls: 'mj-caption-label', text: tr('补充说明 / 纯文字记录（可选）', 'Notes or text-only entry (optional)') });
-    const capDone = capHead.createEl('button', { cls: 'mj-caption-done', text: tr('完成', 'Done'), attr: { type: 'button' } });
-    const cap = capWrap.createEl('textarea', { cls: 'mj-caption' });
-    cap.placeholder = tr('如「米饭 150g」「两个人分吃」「去皮少油」', 'e.g. "150 g rice", "shared by two", "light oil"');
+    // 5. 补充说明（Bencho Label Input 风格 + 打字快捷助填 + 本地食材库 0 Token 联想）
+    const capWrap = contentEl.createDiv({ cls: 'mj-caption-wrap mj-bencho-field' });
+    const capField = capWrap.createDiv({ cls: 'mj-label-field' });
+    const cap = capField.createEl('textarea', { cls: 'mj-caption' });
+    cap.placeholder = ' ';
     cap.rows = 2;
     this.captionEl = cap;
+    capField.createSpan({
+      cls: 'mj-float-label',
+      text: tr('打字记一餐 / 补充说明（如：鸡胸肉 150g、两人分吃）', 'Type a meal or note (e.g. 150g chicken, shared by 2)'),
+    });
+    const capDone = capField.createEl('button', { cls: 'mj-caption-done', text: tr('完成', 'Done'), attr: { type: 'button' } });
+
+    const typeChips = capWrap.createDiv({ cls: 'mj-type-chips' });
+    const quickTokens = LANG === 'en'
+      ? ['100g', '150g', '200g', '1 bowl', '1 pc', 'half portion', 'shared by 2']
+      : ['100g', '150g', '200g', '1碗', '1个', '半份', '两人分吃'];
+    for (const tk of quickTokens) {
+      const chip = typeChips.createEl('button', { cls: 'mj-type-chip', text: tk, attr: { type: 'button' } });
+      chip.addEventListener('click', () => {
+        playUiSound('tap');
+        const cur = cap.value;
+        const sep = cur && !/\s$/.test(cur) ? ' ' : '';
+        cap.value = cur + sep + tk;
+        cap.focus();
+        syncFieldState();
+        this.syncPrimaryBtn();
+      });
+    }
+
+    const suggestBar = capWrap.createDiv({ cls: 'mj-type-suggest' });
+    const renderSuggestions = () => {
+      suggestBar.empty();
+      const matches = parseQuickLocalMatches(cap.value, this.plugin.settings.templates);
+      if (!matches.length) {
+        suggestBar.toggleClass('is-empty', true);
+        return;
+      }
+      suggestBar.toggleClass('is-empty', false);
+      for (const m of matches) {
+        const sBtn = suggestBar.createEl('button', { cls: 'mj-suggest-pill', attr: { type: 'button' } });
+        sBtn.createSpan({ cls: 'mj-suggest-bolt', text: '⚡' });
+        sBtn.createSpan({ cls: 'mj-suggest-name', text: m.label });
+        sBtn.createSpan({ cls: 'mj-suggest-cal', text: `${energyText(m.cal, this.plugin.settings)} · ${tr('0 Token 装盘', '0-token add')}` });
+        sBtn.addEventListener('click', () => {
+          playUiSound('bloom');
+          this.appendToPlate(m.items, m.label, m.source);
+          cap.value = '';
+          syncFieldState();
+          this.syncPrimaryBtn();
+        });
+      }
+    };
+
+    const syncFieldState = () => {
+      capWrap.toggleClass('has-value', !!cap.value.trim());
+      renderSuggestions();
+    };
 
     capDone.addEventListener('click', () => cap.blur());
     cap.addEventListener('focus', () => capWrap.addClass('is-focused'));
     cap.addEventListener('blur', () => capWrap.removeClass('is-focused'));
-    cap.addEventListener('input', () => this.syncPrimaryBtn());
+    cap.addEventListener('input', () => {
+      syncFieldState();
+      this.syncPrimaryBtn();
+    });
+    syncFieldState();
 
     /*
      * 输入框必须排到常用食物前面。
@@ -4863,7 +5042,7 @@ class CalendarModal extends Modal {
       this.selectedSupp = 'all';
     }
     const bar = view.createDiv({ cls: 'mj-supp-filter' });
-    const opts = [['all', tr('全部补剂', 'All')]].concat(names.map((n) => [n, n]));
+    const opts = [['all', tr('全部打卡', 'All check-ins')]].concat(names.map((n) => [n, n]));
     for (const [k, label] of opts) {
       const btn = bar.createEl('button', {
         cls: `mj-supp-pill${this.selectedSupp === k ? ' is-active' : ''}`,
@@ -4950,6 +5129,7 @@ class CalendarModal extends Modal {
             todayPillDot.textContent = onNow ? '✓' : '×';
           }
           syncCount();
+          playUiSound(onNow ? 'check' : 'uncheck');
           this.plugin.refreshDashboard();
         } catch (err) {
           notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 4000);
@@ -5606,12 +5786,14 @@ class MealDashboardView extends ItemView {
 
   renderHabit(parent, dayData, curDate) {
     const cfg = this.plugin.settings;
+
+    // 1. 饮水模块
     const habit = parent.createDiv({ cls: 'mj-habit' });
     const hTop = habit.createDiv({ cls: 'mj-habit-top' });
     const hTitle = hTop.createDiv({ cls: 'mj-habit-title' });
     const hIco = hTitle.createSpan({ cls: 'mj-habit-ico' });
     iconTo(hIco, 'droplets');
-    hTitle.createSpan({ text: tr('水分与补剂', 'Water & supplements') });
+    hTitle.createSpan({ text: tr('每日饮水', 'Daily water') });
     this._waterNum = hTop.createSpan({ cls: 'mj-habit-num', text: `${round(dayData.water)} / ${round(cfg.waterTarget)} ml` });
 
     const bar = habit.createDiv({ cls: 'mj-habit-bar' });
@@ -5626,6 +5808,7 @@ class MealDashboardView extends ItemView {
 
     const applyWaterDelta = (ml, isUndo) => {
       if (!isUndo && ml > 0) stack.push(ml);
+      playUiSound(isUndo ? 'uncheck' : 'check');
       this._habitChain = this._habitChain
         .then(() => this.plugin.bumpWater(ml, curDate))
         .then((v) => this.setWater(v))
@@ -5650,33 +5833,104 @@ class MealDashboardView extends ItemView {
       applyWaterDelta(-popAmt, true);
     });
 
-    const suppNames = this.plugin.supplementNames();
-    if (!suppNames.length) return;
-    const chips = habit.createDiv({ cls: 'mj-habit-chips' });
-    for (const name of suppNames) {
-      const on = !!(dayData.supps && dayData.supps[name]);
-      const chip = chips.createEl('button', { cls: `mj-supp${on ? ' is-on' : ''}` });
-      const ci = chip.createSpan({ cls: 'mj-supp-ico' });
-      iconTo(ci, on ? 'check' : 'plus');
-      chip.createSpan({ text: name });
-      chip.addEventListener('click', () => {
-        this._habitChain = (this._habitChain || Promise.resolve())
-          .then(() => this.plugin.toggleSupp(name, curDate))
-          .then((onNow) => {
-            if (!chip.isConnected) {
-              this.render();
-              return;
-            }
-            chip.classList.toggle('is-on', !!onNow);
-            const ico = chip.querySelector('.mj-supp-ico');
-            if (ico) {
-              ico.empty();
-              iconTo(ico, onNow ? 'check' : 'plus');
-            }
-          })
-          .catch((err) => notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 5000));
-      });
-    }
+    // 2. 独立「每日打卡」模块（Bencho Inline Task / Check-in Card 风格，支持锻炼/习惯/补剂等任意项目）
+    const card = parent.createDiv({ cls: 'mj-checkin-card' });
+    const ciHead = card.createDiv({ cls: 'mj-ci-head' });
+    const ciTitle = ciHead.createDiv({ cls: 'mj-ci-title' });
+    const ciIco = ciTitle.createSpan({ cls: 'mj-ci-ico' });
+    iconTo(ciIco, 'check-circle');
+    ciTitle.createSpan({ text: tr('每日打卡', 'Daily check-ins') });
+    const ciBadge = ciHead.createSpan({ cls: 'mj-ci-badge' });
+
+    const ciList = card.createDiv({ cls: 'mj-ci-list' });
+    const stateMap = Object.assign({}, dayData.supps || {});
+
+    const syncCiBadge = () => {
+      const namesNow = this.plugin.supplementNames();
+      const done = namesNow.filter((n) => !!stateMap[n]).length;
+      ciBadge.textContent = `${done} / ${namesNow.length}`;
+      ciBadge.toggleClass('is-all-done', namesNow.length > 0 && done === namesNow.length);
+    };
+
+    const renderCiRows = () => {
+      ciList.empty();
+      const namesNow = this.plugin.supplementNames();
+      if (!namesNow.length) {
+        ciList.createDiv({
+          cls: 'mj-ci-empty',
+          text: tr('在下方添加你想坚持的打卡项（如：锻炼、早睡、维生素D）', 'Add anything you want to track below (e.g. Workout, Early sleep, Vitamin D)'),
+        });
+      }
+      for (const name of namesNow) {
+        const on = !!stateMap[name];
+        const row = ciList.createDiv({ cls: `mj-ci-item${on ? ' is-on' : ''}` });
+        const toggleBtn = row.createEl('button', { cls: 'mj-ci-toggle', attr: { type: 'button' } });
+        const box = toggleBtn.createSpan({ cls: 'mj-ci-box', text: on ? '✓' : '' });
+        toggleBtn.createSpan({ cls: 'mj-ci-name', text: name });
+
+        toggleBtn.addEventListener('click', () => {
+          this._habitChain = (this._habitChain || Promise.resolve())
+            .then(() => this.plugin.toggleSupp(name, curDate))
+            .then((onNow) => {
+              stateMap[name] = !!onNow;
+              playUiSound(onNow ? 'check' : 'uncheck');
+              if (!row.isConnected) {
+                this.render();
+                return;
+              }
+              row.classList.toggle('is-on', !!onNow);
+              box.textContent = onNow ? '✓' : '';
+              syncCiBadge();
+            })
+            .catch((err) => notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 5000));
+        });
+
+        const rmBtn = row.createEl('button', {
+          cls: 'mj-ci-rm',
+          text: '×',
+          attr: { type: 'button', 'aria-label': tr('移除此打卡项', 'Remove check-in item') },
+        });
+        rmBtn.addEventListener('click', async (ev) => {
+          ev.stopPropagation();
+          playUiSound('uncheck');
+          await this.plugin.removeHabitItem(name);
+          renderCiRows();
+          syncCiBadge();
+        });
+      }
+      syncCiBadge();
+    };
+
+    renderCiRows();
+
+    // Bencho 风格内联快速添加行
+    const addRow = card.createDiv({ cls: 'mj-ci-add' });
+    addRow.createSpan({ cls: 'mj-ci-add-box', text: '+' });
+    const addInput = addRow.createEl('input', {
+      cls: 'mj-ci-add-input',
+      attr: {
+        type: 'text',
+        placeholder: tr('添加打卡项（锻炼、早睡、维生素D…）', 'Add habit (Workout, Reading, Vitamin D…)'),
+      },
+    });
+    const addBtn = addRow.createEl('button', { cls: 'mj-ci-add-btn', text: tr('添加', 'Add'), attr: { type: 'button' } });
+    const submitNewHabit = async () => {
+      const val = String(addInput.value || '').trim();
+      if (!val) return;
+      const added = await this.plugin.addHabitItem(val);
+      addInput.value = '';
+      if (added) {
+        playUiSound('bloom');
+        renderCiRows();
+      }
+    };
+    addBtn.addEventListener('click', submitNewHabit);
+    addInput.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter') {
+        ev.preventDefault();
+        submitNewHabit();
+      }
+    });
   }
 }
 
@@ -6242,8 +6496,8 @@ class MealJournalSettingTab extends PluginSettingTab {
         );
 
       new Setting(pane)
-        .setName(tr('水分与补剂追踪', 'Water & supplements'))
-        .setDesc(tr('在面板打卡饮水与补剂，并在统计中展示圆点贴月度打卡。', 'Track daily water and supplement check-ins with monthly dot cards in Statistics.'))
+        .setName(tr('饮水与每日打卡', 'Water & daily check-ins'))
+        .setDesc(tr('在面板启用饮水追踪和独立打卡模块（锻炼、早睡、补剂等任意习惯），并在统计中查看月度圆点贴。', 'Track daily water and any custom habits (workout, sleep, supplements) with monthly dot cards in Statistics.'))
         .addToggle((t) =>
           t.setValue(!!s.trackHabits).onChange(async (v) => {
             s.trackHabits = v;
@@ -6266,12 +6520,12 @@ class MealJournalSettingTab extends PluginSettingTab {
           );
 
         new Setting(pane)
-          .setName(tr('补剂清单', 'Supplements'))
-          .setDesc(tr('用逗号分隔，在面板与统计中生成打卡项。', 'Comma-separated list for dashboard pills and monthly dot cards.'))
+          .setName(tr('每日打卡项目', 'Daily check-in items'))
+          .setDesc(tr('用逗号分隔任意想打卡的项目（也可直接在侧边栏打卡卡片底部一键添加）。', 'Comma-separated list of habits/supplements (you can also quick-add right from the dashboard).'))
           .addText((t) =>
             t
               .setValue(s.supplementList || '')
-              .setPlaceholder(tr('肌酸,鱼油,维生素D', 'Creatine, Fish oil, Vitamin D'))
+              .setPlaceholder(tr('锻炼,早睡,肌酸,鱼油,维生素D', 'Workout, Early sleep, Creatine, Fish oil, Vitamin D'))
               .onChange(async (v) => {
                 s.supplementList = v;
                 await this.plugin.saveSettings();
@@ -6568,6 +6822,18 @@ class MealJournalSettingTab extends PluginSettingTab {
               await this.plugin.saveSettings();
               this.plugin.refreshAllViews();
             })
+        );
+
+      new Setting(pane)
+        .setName(tr('微交互触感音效', 'Subtle UI sound effects'))
+        .setDesc(tr('勾选打卡、记录餐食或点击快捷份量时播放轻柔触感微音效（Web Audio 合成，无需联网）。', 'Plays gentle synthesized tactile clicks on check-ins, quick taps and meal saves.'))
+        .addToggle((t) =>
+          t.setValue(s.soundEffects !== false).onChange(async (v) => {
+            s.soundEffects = v;
+            SOUND_ON = v;
+            await this.plugin.saveSettings();
+            if (v) playUiSound('check');
+          })
         );
 
       new Setting(pane)
@@ -6887,6 +7153,7 @@ class MealJournalPlugin extends Plugin {
     if (!this.settings.barcodeCache || typeof this.settings.barcodeCache !== 'object') this.settings.barcodeCache = {};
     FOOD_TABLE_ON = this.settings.useFoodTable !== false;
     ICON_STYLE = this.settings.iconStyle || 'emoji';
+    SOUND_ON = this.settings.soundEffects !== false;
   }
 
   async saveSettings() {
@@ -7233,6 +7500,23 @@ class MealJournalPlugin extends Plugin {
       .split(/[,，、]+/)
       .map((x) => x.trim())
       .filter(Boolean);
+  }
+
+  async addHabitItem(name) {
+    const clean = String(name || '').replace(/[,，、]/g, ' ').trim();
+    if (!clean) return false;
+    const cur = this.supplementNames();
+    if (cur.indexOf(clean) >= 0) return false;
+    cur.push(clean);
+    this.settings.supplementList = cur.join(',');
+    await this.saveSettings();
+    return true;
+  }
+
+  async removeHabitItem(name) {
+    const cur = this.supplementNames().filter((x) => x !== name);
+    this.settings.supplementList = cur.join(',');
+    await this.saveSettings();
   }
 
   openTemplateEditor(tpl, onSaved) {
