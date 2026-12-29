@@ -253,6 +253,17 @@ const DEFAULT_SETTINGS = {
   waterTarget: 2000,
   supplementList: '肌酸,鱼油,维生素D',
 
+  // ---- 生活模块中心（Life Hub）----
+  modules: {
+    pomodoro: true,
+  },
+  pomodoroWorkMin: 25,
+  pomodoroShortMin: 5,
+  pomodoroLongMin: 15,
+  pomodoroLongEvery: 4,
+  pomodoroAutoBreak: false,
+  pomodoroSound: true,
+
   // ---- 个人食物字典 ----
   foodDictPath: '',
 
@@ -1874,6 +1885,22 @@ async function commitPlateEntry(plugin, opts) {
   return { entry, path, totals: sumTotals(day.entries) };
 }
 
+function normalizeFocus(raw) {
+  const sessions = raw && Array.isArray(raw.sessions) ? raw.sessions : [];
+  return {
+    sessions: sessions
+      .filter((s) => s && typeof s === 'object' && num(s.minutes) > 0)
+      .map((s) => ({
+        id: String(s.id || ''),
+        start: String(s.start || ''),
+        end: String(s.end || ''),
+        minutes: Math.max(1, round(num(s.minutes))),
+        label: String(s.label || '').slice(0, 60),
+        mode: s.mode === 'short' || s.mode === 'long' ? s.mode : 'work',
+      })),
+  };
+}
+
 async function readDayPayload(app, plugin, dateStr) {
   const settings = plugin.settings || {};
   const base = {
@@ -1884,6 +1911,7 @@ async function readDayPayload(app, plugin, dateStr) {
     water: 0,
     caffeine: 0,
     supps: {},
+    focus: { sessions: [] },
     summary: '',
     summaryAt: '',
   };
@@ -1901,6 +1929,7 @@ async function readDayPayload(app, plugin, dateStr) {
         water: num(obj.water),
         caffeine: num(obj.caffeine),
         supps: obj.supps && typeof obj.supps === 'object' ? obj.supps : {},
+        focus: normalizeFocus(obj.focus),
         summary: String(obj.summary || ''),
         summaryAt: String(obj.summaryAt || ''),
       });
@@ -1930,7 +1959,8 @@ async function writeDay(app, settings, dateStr, payload) {
   const totals = sumTotals(entries);
   let next = content;
   if (!next.trim()) next = skeleton(dateStr, !!settings.writeFrontmatter);
-  next = setNoteBlock(next, {
+  const focusNorm = normalizeFocus(day.focus);
+  const blockData = {
     v: 2,
     date: dateStr,
     targets: settings.targets,
@@ -1940,7 +1970,9 @@ async function writeDay(app, settings, dateStr, payload) {
     supps: day.supps && typeof day.supps === 'object' ? day.supps : {},
     summary: String(day.summary || ''),
     summaryAt: String(day.summaryAt || ''),
-  });
+  };
+  if (focusNorm.sessions.length) blockData.focus = focusNorm;
+  next = setNoteBlock(next, blockData);
   if (settings.writeFrontmatter) {
     next = setFrontmatter(next, {
       date: dateStr,
@@ -5317,6 +5349,436 @@ class CalendarModal extends Modal {
 }
 
 /* ==================================================================
+ * MODULE: POMODORO FOCUS（专注番茄钟独立模块）
+ * 自包含状态机、桌面状态栏同步与面板卡片渲染，桌面端与 iOS BRAT 双兼容。
+ * 灵感参考：PomoBar (MIT) 状态栏极简交互、Minidoro (MIT) 圆环进度视觉。
+ * ================================================================== */
+
+function formatCountdown(ms) {
+  const totalSec = Math.max(0, Math.ceil(num(ms) / 1000));
+  const min = Math.floor(totalSec / 60);
+  const sec = totalSec % 60;
+  return `${pad2(min)}:${pad2(sec)}`;
+}
+
+class PomodoroController {
+  constructor(plugin) {
+    this.plugin = plugin;
+    this.mode = 'work'; // 'work' | 'short' | 'long'
+    this.status = 'idle'; // 'idle' | 'running' | 'paused'
+    this.remainingMs = this.durationFor('work');
+    this.endAt = 0;
+    this.startedAt = '';
+    this.taskLabel = '';
+    this.completedInCycle = 0;
+    this._timer = null;
+    this._listeners = new Set();
+    this.statusBarEl = null;
+  }
+
+  isEnabled() {
+    const mods = this.plugin && this.plugin.settings && this.plugin.settings.modules;
+    return !mods || mods.pomodoro !== false;
+  }
+
+  durationFor(mode) {
+    const s = (this.plugin && this.plugin.settings) || DEFAULT_SETTINGS;
+    const min =
+      mode === 'short'
+        ? Math.max(1, Math.min(60, num(s.pomodoroShortMin) || 5))
+        : mode === 'long'
+          ? Math.max(1, Math.min(90, num(s.pomodoroLongMin) || 15))
+          : Math.max(1, Math.min(180, num(s.pomodoroWorkMin) || 25));
+    return min * 60 * 1000;
+  }
+
+  totalMs() {
+    return this.durationFor(this.mode);
+  }
+
+  progress() {
+    const total = this.totalMs();
+    if (total <= 0) return 0;
+    return Math.max(0, Math.min(1, 1 - this.remainingMs / total));
+  }
+
+  onChange(fn) {
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  emit() {
+    this.syncStatusBar();
+    for (const fn of Array.from(this._listeners)) {
+      try {
+        fn(this);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+  }
+
+  attachStatusBar(el) {
+    this.statusBarEl = el;
+    if (!el) return;
+    el.addClass('mj-pomo-status');
+    el.addEventListener('click', () => {
+      if (!this.isEnabled()) return;
+      if (this.status === 'running') this.pause();
+      else if (this.status === 'paused') this.start();
+      else this.plugin.activateView();
+    });
+    el.addEventListener('contextmenu', (ev) => {
+      ev.preventDefault();
+      this.plugin.activateView();
+    });
+    this.syncStatusBar();
+  }
+
+  syncStatusBar() {
+    const el = this.statusBarEl;
+    if (!el) return;
+    if (!this.isEnabled() || this.status === 'idle') {
+      el.empty();
+      el.removeClass('is-running', 'is-paused', 'is-visible');
+      return;
+    }
+    const ico = this.mode === 'work' ? '🍅' : '☕';
+    el.textContent = `${ico} ${formatCountdown(this.remainingMs)}`;
+    el.title =
+      this.status === 'running'
+        ? tr('点击暂停番茄钟（右键打开面板）', 'Click to pause Pomodoro (right-click to open dashboard)')
+        : tr('点击继续番茄钟（右键打开面板）', 'Click to resume Pomodoro (right-click to open dashboard)');
+    el.addClass('is-visible');
+    el.toggleClass('is-running', this.status === 'running');
+    el.toggleClass('is-paused', this.status === 'paused');
+  }
+
+  setMode(mode) {
+    if (mode !== 'work' && mode !== 'short' && mode !== 'long') return;
+    this._clearTimer();
+    this.mode = mode;
+    this.status = 'idle';
+    this.remainingMs = this.durationFor(mode);
+    this.endAt = 0;
+    this.startedAt = '';
+    this.emit();
+  }
+
+  syncIdleDuration() {
+    if (this.status === 'idle') {
+      this.remainingMs = this.durationFor(this.mode);
+      this.emit();
+    }
+  }
+
+  start() {
+    if (!this.isEnabled()) return;
+    if (this.status === 'running') return;
+    if (this.remainingMs <= 0) this.remainingMs = this.durationFor(this.mode);
+    if (this.status === 'idle') this.startedAt = moment().format('HH:mm');
+    this.status = 'running';
+    this.endAt = Date.now() + this.remainingMs;
+    this._clearTimer();
+    this._timer = window.setInterval(() => this._tick(), 500);
+    playUiSound('tick');
+    this.emit();
+  }
+
+  pause() {
+    if (this.status !== 'running') return;
+    this.remainingMs = Math.max(0, this.endAt - Date.now());
+    this._clearTimer();
+    this.status = 'paused';
+    this.endAt = 0;
+    playUiSound('uncheck');
+    this.emit();
+  }
+
+  toggle() {
+    if (this.status === 'running') this.pause();
+    else this.start();
+  }
+
+  reset() {
+    this._clearTimer();
+    this.status = 'idle';
+    this.remainingMs = this.durationFor(this.mode);
+    this.endAt = 0;
+    this.startedAt = '';
+    playUiSound('uncheck');
+    this.emit();
+  }
+
+  skip() {
+    this._clearTimer();
+    const nextMode = this._nextMode(false);
+    this.mode = nextMode;
+    this.status = 'idle';
+    this.remainingMs = this.durationFor(nextMode);
+    this.endAt = 0;
+    this.startedAt = '';
+    playUiSound('tick');
+    this.emit();
+  }
+
+  _nextMode(wasCompletedWork) {
+    const s = (this.plugin && this.plugin.settings) || DEFAULT_SETTINGS;
+    const every = Math.max(2, Math.min(8, round(num(s.pomodoroLongEvery)) || 4));
+    if (this.mode === 'work') {
+      if (wasCompletedWork && this.completedInCycle > 0 && this.completedInCycle % every === 0) return 'long';
+      return 'short';
+    }
+    return 'work';
+  }
+
+  _tick() {
+    if (this.status !== 'running') return;
+    const left = Math.max(0, this.endAt - Date.now());
+    this.remainingMs = left;
+    if (left <= 0) {
+      this._complete();
+      return;
+    }
+    this.emit();
+  }
+
+  async _complete() {
+    this._clearTimer();
+    const finishedMode = this.mode;
+    const mins = Math.max(1, Math.round(this.durationFor(finishedMode) / 60000));
+    const startStr = this.startedAt || moment().subtract(mins, 'minutes').format('HH:mm');
+    const endStr = moment().format('HH:mm');
+    const label = String(this.taskLabel || '').trim();
+    const s = (this.plugin && this.plugin.settings) || DEFAULT_SETTINGS;
+
+    this.status = 'idle';
+    this.endAt = 0;
+    this.startedAt = '';
+
+    if (finishedMode === 'work') {
+      this.completedInCycle += 1;
+      if (s.pomodoroSound !== false) playUiSound('bloom');
+      try {
+        await this.plugin.logFocusSession({
+          id: `pomo_${Date.now()}`,
+          start: startStr,
+          end: endStr,
+          minutes: mins,
+          label,
+          mode: 'work',
+        });
+      } catch (e) {
+        console.error('[meal-journal] save focus session failed', e);
+      }
+      notify(
+        label
+          ? tr(`🍅 完成专注「${truncate(label, 18)}」（${mins} 分钟）`, `🍅 Focus done: "${truncate(label, 18)}" (${mins}m)`)
+          : tr(`🍅 完成 1 个番茄专注（${mins} 分钟）`, `🍅 Completed 1 focus session (${mins}m)`),
+        3200
+      );
+      const next = this._nextMode(true);
+      this.mode = next;
+      this.remainingMs = this.durationFor(next);
+      this.emit();
+      if (s.pomodoroAutoBreak) this.start();
+    } else {
+      if (s.pomodoroSound !== false) playUiSound('check');
+      notify(tr('☕ 休息结束，准备开始下一轮专注', '☕ Break is over — ready for the next session'), 2600);
+      this.mode = 'work';
+      this.remainingMs = this.durationFor('work');
+      this.emit();
+    }
+  }
+
+  _clearTimer() {
+    if (this._timer) {
+      window.clearInterval(this._timer);
+      this._timer = null;
+    }
+  }
+
+  destroy() {
+    this._clearTimer();
+    this._listeners.clear();
+    if (this.statusBarEl) {
+      this.statusBarEl.empty();
+      this.statusBarEl = null;
+    }
+  }
+}
+
+function renderPomodoroCard(parent, plugin, dayData, curDate) {
+  const ctrl = plugin.pomodoro;
+  if (!ctrl || !ctrl.isEnabled()) return null;
+
+  const sessions = (dayData && dayData.focus && Array.isArray(dayData.focus.sessions) ? dayData.focus.sessions : []).filter(
+    (x) => !x.mode || x.mode === 'work'
+  );
+  const totalMin = sessions.reduce((acc, x) => acc + num(x.minutes), 0);
+
+  const card = parent.createDiv({ cls: 'mj-pomo-card' });
+
+  // 顶栏
+  const head = card.createDiv({ cls: 'mj-pomo-head' });
+  const title = head.createDiv({ cls: 'mj-pomo-title' });
+  const ico = title.createSpan({ cls: 'mj-pomo-ico' });
+  iconTo(ico, 'clock');
+  title.createSpan({ text: tr('专注番茄钟', 'Pomodoro focus') });
+
+  const badge = head.createSpan({
+    cls: `mj-pomo-badge${sessions.length ? ' has-focus' : ''}`,
+    text: sessions.length ? `🍅 ${sessions.length} · ${round(totalMin)}m` : `0m`,
+  });
+  badge.title = tr('当日已完成的专注次数与总分钟数', 'Completed focus sessions & minutes on this day');
+
+  // 模式胶囊条
+  const modesRow = card.createDiv({ cls: 'mj-pomo-modes' });
+  const modeBtns = {};
+  const modeDefs = [
+    ['work', tr('专注', 'Focus')],
+    ['short', tr('短休', 'Short')],
+    ['long', tr('长休', 'Long')],
+  ];
+  for (const [mKey, mLabel] of modeDefs) {
+    const b = modesRow.createEl('button', {
+      cls: 'mj-pomo-mode-btn',
+      text: mLabel,
+      attr: { type: 'button' },
+    });
+    b.addEventListener('click', () => {
+      if (ctrl.mode === mKey && ctrl.status === 'idle') return;
+      ctrl.setMode(mKey);
+    });
+    modeBtns[mKey] = b;
+  }
+
+  // 主体：左圆环 + 右倒计时与状态
+  const main = card.createDiv({ cls: 'mj-pomo-main' });
+  const ringWrap = main.createDiv({ cls: 'mj-pomo-ring-wrap' });
+  const ns = 'http://www.w3.org/2000/svg';
+  const r = 30;
+  const c = 2 * Math.PI * r;
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('viewBox', '0 0 72 72');
+  svg.setAttribute('class', 'mj-pomo-ring');
+  const track = document.createElementNS(ns, 'circle');
+  track.setAttribute('cx', '36');
+  track.setAttribute('cy', '36');
+  track.setAttribute('r', String(r));
+  track.setAttribute('class', 'mj-pomo-track');
+  svg.appendChild(track);
+  const prog = document.createElementNS(ns, 'circle');
+  prog.setAttribute('cx', '36');
+  prog.setAttribute('cy', '36');
+  prog.setAttribute('r', String(r));
+  prog.setAttribute('class', 'mj-pomo-prog');
+  prog.setAttribute('stroke-dasharray', `${c.toFixed(2)} ${c.toFixed(2)}`);
+  prog.setAttribute('stroke-dashoffset', c.toFixed(2));
+  svg.appendChild(prog);
+  ringWrap.appendChild(svg);
+  const ringCenter = ringWrap.createSpan({ cls: 'mj-pomo-ring-ico', text: '🍅' });
+
+  const info = main.createDiv({ cls: 'mj-pomo-info' });
+  const clockEl = info.createDiv({ cls: 'mj-pomo-clock', text: formatCountdown(ctrl.remainingMs) });
+  const stateEl = info.createDiv({ cls: 'mj-pomo-state' });
+
+  // 轻量任务输入
+  const taskInput = card.createEl('input', {
+    cls: 'mj-pomo-task',
+    attr: {
+      type: 'text',
+      placeholder: tr('当前专注任务（选填，回车开始）', 'Focus task (optional, press Enter to start)'),
+      maxlength: '60',
+    },
+  });
+  taskInput.value = ctrl.taskLabel || '';
+  taskInput.addEventListener('input', () => {
+    ctrl.taskLabel = taskInput.value;
+  });
+  taskInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      ctrl.taskLabel = taskInput.value;
+      if (ctrl.status !== 'running') ctrl.start();
+    }
+  });
+
+  // 底部控制栏
+  const ctrlRow = card.createDiv({ cls: 'mj-pomo-controls' });
+  const primaryBtn = ctrlRow.createEl('button', {
+    cls: 'mj-pomo-btn is-primary',
+    attr: { type: 'button' },
+  });
+  const resetBtn = ctrlRow.createEl('button', {
+    cls: 'mj-pomo-btn is-ghost',
+    text: tr('重置', 'Reset'),
+    attr: { type: 'button' },
+  });
+  const skipBtn = ctrlRow.createEl('button', {
+    cls: 'mj-pomo-btn is-ghost',
+    text: tr('跳过', 'Skip'),
+    attr: { type: 'button' },
+  });
+
+  primaryBtn.addEventListener('click', () => ctrl.toggle());
+  resetBtn.addEventListener('click', () => ctrl.reset());
+  skipBtn.addEventListener('click', () => ctrl.skip());
+
+  // 当日专注记录（最近 3 条）
+  if (sessions.length) {
+    const hist = card.createDiv({ cls: 'mj-pomo-hist' });
+    const recent = [...sessions].reverse().slice(0, 3);
+    for (const s of recent) {
+      const row = hist.createDiv({ cls: 'mj-pomo-hist-row' });
+      row.createSpan({ cls: 'mj-pomo-hist-time', text: s.start || '--:--' });
+      row.createSpan({ cls: 'mj-pomo-hist-lbl', text: s.label || tr('专注时段', 'Focus session') });
+      row.createSpan({ cls: 'mj-pomo-hist-min', text: `${round(s.minutes)}m` });
+    }
+    if (sessions.length > 3) {
+      hist.createDiv({
+        cls: 'mj-pomo-hist-more',
+        text: tr(`还有 ${sessions.length - 3} 条专注记录`, `+${sessions.length - 3} more sessions`),
+      });
+    }
+  }
+
+  const syncUi = () => {
+    if (!card.isConnected) return;
+    card.toggleClass('is-running', ctrl.status === 'running');
+    card.toggleClass('is-break', ctrl.mode !== 'work');
+    for (const [k, btn] of Object.entries(modeBtns)) {
+      btn.toggleClass('is-active', ctrl.mode === k);
+    }
+    clockEl.textContent = formatCountdown(ctrl.remainingMs);
+    const offset = c * (1 - ctrl.progress());
+    prog.setAttribute('stroke-dashoffset', offset.toFixed(2));
+    ringCenter.textContent = ctrl.mode === 'work' ? '🍅' : '☕';
+
+    if (ctrl.status === 'running') {
+      stateEl.textContent = ctrl.mode === 'work' ? tr('专注进行中…', 'Focusing…') : tr('休息恢复中…', 'Taking a break…');
+      primaryBtn.textContent = tr('暂停', 'Pause');
+    } else if (ctrl.status === 'paused') {
+      stateEl.textContent = tr('已暂停', 'Paused');
+      primaryBtn.textContent = tr('继续', 'Resume');
+    } else {
+      stateEl.textContent =
+        ctrl.mode === 'work'
+          ? tr('准备就绪', 'Ready to focus')
+          : ctrl.mode === 'short'
+            ? tr('短休放松', 'Short break')
+            : tr('长休充能', 'Long break');
+      primaryBtn.textContent = ctrl.mode === 'work' ? tr('开始专注', 'Start focus') : tr('开始休息', 'Start break');
+    }
+    resetBtn.disabled = ctrl.status === 'idle' && ctrl.remainingMs === ctrl.totalMs();
+  };
+
+  const unsub = ctrl.onChange(syncUi);
+  queueMicrotask(syncUi);
+  return unsub;
+}
+
+/* ==================================================================
  * 侧边栏面板
  * 渲染采用「后台建好再整体替换」，避免先清空再等文件读取造成的闪烁；
  * 切换日期时内容区左右滑入，圆环从上一天的数值平滑过渡到新值。
@@ -5348,6 +5810,13 @@ class MealDashboardView extends ItemView {
   async onOpen() {
     this.viewDate = moment().format('YYYY-MM-DD');
     await this.render();
+  }
+
+  async onClose() {
+    if (this._pomoUnsub) {
+      this._pomoUnsub();
+      this._pomoUnsub = null;
+    }
   }
 
   _stackFor(ds) {
@@ -5585,6 +6054,15 @@ class MealDashboardView extends ItemView {
 
     // 5. 饮水与补剂
     if (cfg.trackHabits) this.renderHabit(body, dayData, curDate);
+
+    // 5.5 专注番茄钟模块（Life Hub 独立可开关）
+    if (this._pomoUnsub) {
+      this._pomoUnsub();
+      this._pomoUnsub = null;
+    }
+    if (cfg.modules && cfg.modules.pomodoro !== false) {
+      this._pomoUnsub = renderPomodoroCard(body, this.plugin, dayData, curDate);
+    }
 
     // 6. 当日餐次
     const listBox = body.createDiv({ cls: 'mj-meals' });
@@ -5982,6 +6460,7 @@ class MealJournalSettingTab extends PluginSettingTab {
     const tabDefs = [
       ['ai', tr('🤖 AI 设置', '🤖 AI')],
       ['diet', tr('🥗 饮食设置', '🥗 Diet')],
+      ['modules', tr('🧩 模块', '🧩 Modules')],
       ['storage', tr('📁 结构设置', '📁 Files')],
       ['appearance', tr('🎨 外观与关于', '🎨 Display')],
     ];
@@ -6584,6 +7063,103 @@ class MealJournalSettingTab extends PluginSettingTab {
       }
     }
 
+    /* ================= Tab: 模块中心（Life Hub） ================= */
+    if (this.activeTab === 'modules') {
+      pane.createEl('h3', { text: tr('生活助手模块（Life Hub）', 'Life Hub modules') });
+      pane.createEl('p', {
+        cls: 'setting-item-description mj-mod-intro',
+        text: tr(
+          '按需开启或关闭各领域模块，关闭后立即从面板和状态栏隐藏，互不干扰。',
+          'Enable only the modules you need. Disabled modules stay hidden from your dashboard and status bar.'
+        ),
+      });
+
+      const mods = s.modules || (s.modules = Object.assign({}, DEFAULT_SETTINGS.modules));
+
+      new Setting(pane)
+        .setName(tr('💧 饮水与每日打卡', '💧 Water & daily check-ins'))
+        .setDesc(tr('在面板显示每日饮水进度条与自由打卡清单（锻炼、早睡、补剂等）。', 'Show daily water progress and customizable habit check-ins on the dashboard.'))
+        .addToggle((t) =>
+          t.setValue(s.trackHabits !== false).onChange(async (v) => {
+            s.trackHabits = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshDashboard();
+          })
+        );
+
+      new Setting(pane)
+        .setName(tr('🍅 专注番茄钟', '🍅 Pomodoro focus'))
+        .setDesc(tr('极简圆环计时器、桌面端状态栏倒计时与当日专注时长统计（数据随当日笔记本地保存）。', 'Minimal ring timer, desktop status bar readout, and daily focus log saved locally in your day note.'))
+        .addToggle((t) =>
+          t.setValue(mods.pomodoro !== false).onChange(async (v) => {
+            mods.pomodoro = v;
+            await this.plugin.saveSettings();
+            if (!v && this.plugin.pomodoro) this.plugin.pomodoro.pause();
+            if (this.plugin.pomodoro) this.plugin.pomodoro.syncStatusBar();
+            this.plugin.refreshDashboard();
+            this.display();
+          })
+        );
+
+      if (mods.pomodoro !== false) {
+        const pomoBox = pane.createDiv({ cls: 'mj-mod-sub' });
+        const numSetting = (name, desc, key, minVal, maxVal, fallback) => {
+          new Setting(pomoBox)
+            .setName(name)
+            .setDesc(desc)
+            .addText((t) => {
+              t.inputEl.type = 'number';
+              t.inputEl.min = String(minVal);
+              t.inputEl.max = String(maxVal);
+              t.inputEl.addClass('mj-target-input');
+              t.setValue(String(num(s[key]) || fallback));
+              t.onChange(async (v) => {
+                const n = Math.max(minVal, Math.min(maxVal, Math.round(num(v) || fallback)));
+                s[key] = n;
+                await this.plugin.saveSettings();
+                if (this.plugin.pomodoro) this.plugin.pomodoro.syncIdleDuration();
+              });
+            });
+        };
+
+        numSetting(tr('专注时长（分钟）', 'Focus duration (min)'), '', 'pomodoroWorkMin', 1, 180, 25);
+        numSetting(tr('短休息时长（分钟）', 'Short break (min)'), '', 'pomodoroShortMin', 1, 60, 5);
+        numSetting(tr('长休息时长（分钟）', 'Long break (min)'), '', 'pomodoroLongMin', 1, 90, 15);
+        numSetting(tr('长休息间隔（轮）', 'Long break interval'), tr('每完成几轮专注后进入一次长休息。', 'Sessions before a long break.'), 'pomodoroLongEvery', 2, 8, 4);
+
+        new Setting(pomoBox)
+          .setName(tr('专注结束自动开始休息', 'Auto-start break'))
+          .setDesc(tr('完成一轮专注后自动启动休息倒计时。', 'Automatically start break timer after a focus session completes.'))
+          .addToggle((t) =>
+            t.setValue(!!s.pomodoroAutoBreak).onChange(async (v) => {
+              s.pomodoroAutoBreak = v;
+              await this.plugin.saveSettings();
+            })
+          );
+
+        new Setting(pomoBox)
+          .setName(tr('计时完成提示音', 'Completion chime'))
+          .setDesc(tr('使用内置轻量 Web Audio 提示音（受「外观 → 交互音效」总开关控制）。', 'Play a subtle Web Audio chime on completion.'))
+          .addToggle((t) =>
+            t.setValue(s.pomodoroSound !== false).onChange(async (v) => {
+              s.pomodoroSound = v;
+              await this.plugin.saveSettings();
+            })
+          );
+      }
+
+      const soon = pane.createDiv({ cls: 'mj-mod-soon' });
+      soon.createDiv({ cls: 'mj-mod-soon-title', text: tr('规划中的模块', 'Planned modules') });
+      soon.createDiv({
+        cls: 'mj-mod-soon-item',
+        text: tr('🏋️ 运动与健身记录 — 力量训练容量、有氧打卡与体重趋势', '🏋️ Fitness & workouts — strength volume, cardio logs & weight trend'),
+      });
+      soon.createDiv({
+        cls: 'mj-mod-soon-item',
+        text: tr('💬 本地 Agent / QQ 桥接 — 可配置 Webhook / WebSocket 客户端与快捷收发面板', '💬 Local Agent / QQ bridge — configurable Webhook / WebSocket client UI'),
+      });
+    }
+
     /* ================= Tab 3: 结构设置 ================= */
     if (this.activeTab === 'storage') {
       pane.createEl('h3', { text: tr('目录结构与存储', 'Folder structure & storage') });
@@ -6977,6 +7553,7 @@ class MealJournalPlugin extends Plugin {
     await this.loadSettings();
     setLang(this.settings.language);
     this.modelCache = [];
+    this.pomodoro = new PomodoroController(this);
 
     this.registerView(VIEW_TYPE, (leaf) => new MealDashboardView(leaf, this));
 
@@ -6984,7 +7561,10 @@ class MealJournalPlugin extends Plugin {
       const action = (params && params.action) || '';
       if (action === 'capture') this.openCapture();
       else if (action === 'barcode') this.openBarcodeCapture();
-      else this.activateView();
+      else if (action === 'pomodoro') {
+        this.activateView();
+        if (this.pomodoro && this.pomodoro.isEnabled()) this.pomodoro.toggle();
+      } else this.activateView();
     });
 
     this.registerMarkdownCodeBlockProcessor('meal-log', (source, el, ctx) => {
@@ -7044,6 +7624,26 @@ class MealJournalPlugin extends Plugin {
       },
     });
     this.addCommand({ id: 'pull-inbox', name: tr('从云端收件箱拉取', 'Pull cloud inbox'), callback: () => this.pullInbox(true) });
+    this.addCommand({
+      id: 'pomodoro-toggle',
+      name: tr('开始 / 暂停专注番茄钟', 'Start / pause Pomodoro timer'),
+      callback: () => {
+        if (!this.pomodoro || !this.pomodoro.isEnabled()) {
+          notify(tr('请先在「设置 → 🧩 模块」中开启专注番茄钟', 'Enable Pomodoro focus in Settings → Modules first'), 3000);
+          return;
+        }
+        this.pomodoro.toggle();
+      },
+    });
+
+    if (typeof this.addStatusBarItem === 'function') {
+      try {
+        const sb = this.addStatusBarItem();
+        this.pomodoro.attachStatusBar(sb);
+      } catch (e) {
+        /* mobile or unsupported environment */
+      }
+    }
 
     this.addSettingTab(new MealJournalSettingTab(this.app, this));
 
@@ -7087,6 +7687,7 @@ class MealJournalPlugin extends Plugin {
   onunload() {
     if (this.pollTimer) window.clearInterval(this.pollTimer);
     if (this.summaryTimer) window.clearInterval(this.summaryTimer);
+    if (this.pomodoro) this.pomodoro.destroy();
   }
 
   setupMidnightSummary() {
@@ -7148,6 +7749,7 @@ class MealJournalPlugin extends Plugin {
     if (raw && !raw.fileTemplate) this.settings.fileTemplate = LEGACY_TEMPLATE;
     this.settings.targets = Object.assign({}, DEFAULT_SETTINGS.targets, this.settings.targets || {});
     this.settings.userProfile = Object.assign({}, DEFAULT_SETTINGS.userProfile, this.settings.userProfile || {});
+    this.settings.modules = Object.assign({}, DEFAULT_SETTINGS.modules, this.settings.modules || {});
     this.settings.seenIds = Array.isArray(this.settings.seenIds) ? this.settings.seenIds : [];
     this.settings.templates = Array.isArray(this.settings.templates) ? this.settings.templates : [];
     if (!this.settings.barcodeCache || typeof this.settings.barcodeCache !== 'object') this.settings.barcodeCache = {};
@@ -7264,7 +7866,7 @@ class MealJournalPlugin extends Plugin {
 
         const totals = sumTotals(entries);
         const prev = await readDayPayload(this.app, this, dateStr);
-        let next = setNoteBlock(content, {
+        const rebuiltBlock = {
           v: 2,
           date: dateStr,
           targets: this.settings.targets,
@@ -7274,7 +7876,11 @@ class MealJournalPlugin extends Plugin {
           supps: prev.supps,
           summary: prev.summary,
           summaryAt: prev.summaryAt,
-        });
+        };
+        if (prev.focus && Array.isArray(prev.focus.sessions) && prev.focus.sessions.length) {
+          rebuiltBlock.focus = prev.focus;
+        }
+        let next = setNoteBlock(content, rebuiltBlock);
         if (this.settings.writeFrontmatter) {
           next = setFrontmatter(next, {
             date: dateStr,
@@ -7609,6 +8215,24 @@ class MealJournalPlugin extends Plugin {
     } catch (e) {
       /* ignore */
     }
+  }
+
+  async logFocusSession(session, dateStr) {
+    const ds = dateStr || moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, ds);
+    const focus = normalizeFocus(day.focus);
+    focus.sessions.push({
+      id: String((session && session.id) || `pomo_${Date.now()}`),
+      start: String((session && session.start) || ''),
+      end: String((session && session.end) || moment().format('HH:mm')),
+      minutes: Math.max(1, round(num(session && session.minutes) || 25)),
+      label: String((session && session.label) || '').slice(0, 60),
+      mode: (session && session.mode) || 'work',
+    });
+    day.focus = focus;
+    await writeDay(this.app, this.settings, ds, day);
+    this.refreshDashboard();
+    return focus;
   }
 
   /* ---------------------- 云端收件箱拉取 ---------------------- */

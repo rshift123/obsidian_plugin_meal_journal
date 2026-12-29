@@ -1,0 +1,24 @@
+# Development Log (DEVLOG)
+
+按日期记录每日自主进化与维护的改动、灵感来源、验证与发版状态。
+
+---
+
+## 2026-12-30 — 模块中心（Life Hub）与专注番茄钟独立模块
+
+- **迭代主题**：新增设置页「🧩 模块」管理中心，并落地第一个非饮食独立领域模块「专注番茄钟（Pomodoro Focus）」。
+- **GitHub 灵感来源**：
+  - [kzhovn/statusbar-pomo-obsidian (PomoBar)](https://github.com/kzhovn/statusbar-pomo-obsidian)（MIT）：借鉴其桌面端状态栏极简倒计时与点击快速启停交互，空闲时不占空间。
+  - [shaktisampadswain/minidoro](https://github.com/shaktisampadswain/minidoro)（MIT）：借鉴其克制的圆环进度指示，避免界面文字堆砌。
+- **核心改动**：
+  - `main.js`：
+    - 在 `DEFAULT_SETTINGS` 中新增 `modules: { pomodoro: true }` 及番茄钟时长/间隔/自动休息/提示音配置，`loadSettings()` 自动向后兼容合并。
+    - 扩展 `readDayPayload` / `writeDay` / `rebuildAllNotes` 支持可选的 `focus.sessions` 字段（无专注记录时不写入冗余键，100% 兼容已有饮食笔记）。
+    - 新增独立模块 `PomodoroController`（基于绝对时间戳 `endAt` 计算剩余时间，防止移动端切后台/锁屏倒计时漂移）与 `renderPomodoroCard` 卡片渲染、桌面端状态栏安全挂载、命令面板入口 `pomodoro-toggle` 及 URI 协议 `obsidian://meal-journal?action=pomodoro`。
+    - 设置页新增「🧩 模块」Tab，集中管理「饮水与每日打卡」与「专注番茄钟」开关，并预告后续运动健身与 Agent 桥接模块。
+  - `styles.css`：新增 `.mj-pomo-*` 卡片/圆环/模式胶囊/状态栏及 `.mj-mod-*` 设置页模块样式，遵循全套 `--mj-*` 主题变量与移动端触控规范。
+  - `ROADMAP.md` & `DEVLOG.md`：初始化长期路线图与跨天开发日志。
+- **已知限制**：
+  - 统计日历暂未加入专注时长热力图维度（计划在后续小步迭代中补充）。
+  - 移动端 Obsidian 不提供底部状态栏，番茄钟通过侧边栏面板完整操作。
+- **发版状态**：待聚合发版（本机未检测到 `gh` CLI，按分级发版策略仅推送代码至 `main`，跳过递增版本号、打 tag 与发 Release）。
