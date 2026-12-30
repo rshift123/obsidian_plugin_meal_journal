@@ -18,7 +18,7 @@
   - `ROADMAP.md` & `DEVLOG.md`：勾选番茄钟统计闭环进度并记录本次改动。
 - **已知限制**：
   - 专注统计依赖 `meal-log` 代码块中的 `focus` 字段，仅在当日产生过专注记录时才会点亮日历格子。
-- **发版状态**：待聚合发版（本机未检测到 `gh` CLI，按分级发版策略仅推送代码至 `main`，跳过递增版本号、打 tag 与发 Release）。
+- **发版状态**：已聚合发布 `0.17.0`（通过推送 git tag `0.17.0` 触发 `.github/workflows/release.yml` 自动上传 `main.js` / `manifest.json` / `styles.css` 并生成 Release）。
 
 ---
 
@@ -39,4 +39,4 @@
 - **已知限制**：
   - 统计日历暂未加入专注时长热力图维度（计划在后续小步迭代中补充）。
   - 移动端 Obsidian 不提供底部状态栏，番茄钟通过侧边栏面板完整操作。
-- **发版状态**：待聚合发版（本机未检测到 `gh` CLI，按分级发版策略仅推送代码至 `main`，跳过递增版本号、打 tag 与发 Release）。
+- **发版状态**：已聚合发布 `0.17.0`（通过推送 git tag `0.17.0` 触发 `.github/workflows/release.yml` 自动上传 `main.js` / `manifest.json` / `styles.css` 并生成 Release）。
