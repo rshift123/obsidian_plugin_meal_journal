@@ -146,6 +146,9 @@ function buildMetrics(settings) {
     list.push({ k: 'water', label: tr('饮水', 'Water'), unit: 'ml', icon: 'droplets' });
     list.push({ k: 'supps', label: tr('打卡', 'Check-ins'), unit: tr('习惯', 'Habits'), icon: 'check-circle' });
   }
+  if (!settings.modules || settings.modules.pomodoro !== false) {
+    list.push({ k: 'focus', label: tr('专注', 'Focus'), unit: tr('分钟', 'min'), icon: 'clock' });
+  }
   return list;
 }
 
@@ -261,6 +264,7 @@ const DEFAULT_SETTINGS = {
   pomodoroShortMin: 5,
   pomodoroLongMin: 15,
   pomodoroLongEvery: 4,
+  pomodoroDailyTargetMin: 120,
   pomodoroAutoBreak: false,
   pomodoroSound: true,
 
@@ -1898,6 +1902,15 @@ function normalizeFocus(raw) {
         label: String(s.label || '').slice(0, 60),
         mode: s.mode === 'short' || s.mode === 'long' ? s.mode : 'work',
       })),
+  };
+}
+
+function sumFocusMinutes(raw) {
+  const norm = normalizeFocus(raw);
+  const work = norm.sessions.filter((s) => !s.mode || s.mode === 'work');
+  return {
+    minutes: work.reduce((acc, s) => acc + num(s.minutes), 0),
+    count: work.length,
   };
 }
 
@@ -4428,6 +4441,7 @@ class CalendarModal extends Modal {
   metricTarget() {
     const s = this.plugin.settings || {};
     if (this.metric === 'water') return num(s.waterTarget) || 2000;
+    if (this.metric === 'focus') return Math.max(10, num(s.pomodoroDailyTargetMin) || 120);
     const adv = s.advTargets || {};
     if (adv[this.metric] != null) return num(adv[this.metric]);
     const tg = s.targets || {};
@@ -4442,6 +4456,10 @@ class CalendarModal extends Modal {
   metricValue(ds) {
     const row = this.data[ds];
     if (!row) return null;
+    if (this.metric === 'focus') {
+      const m = num(row.focus);
+      return m > 0 ? m : null;
+    }
     return num(row[this.metric]);
   }
 
@@ -4468,6 +4486,19 @@ class CalendarModal extends Modal {
   }
 
   levelLabel(lv) {
+    if (this.metric === 'focus') {
+      const focusLabels = [
+        '',
+        tr('轻度专注', 'Light focus'),
+        tr('稳步推进', 'Steady'),
+        tr('接近目标', 'Near goal'),
+        tr('达成目标', 'Goal met'),
+        tr('状态极佳', 'Strong'),
+        tr('深度专注', 'Deep focus'),
+        tr('高能心流', 'Flow state'),
+      ];
+      return focusLabels[lv] || '';
+    }
     const labels = [
       '',
       tr('明显偏少', 'Very low'),
@@ -4482,16 +4513,17 @@ class CalendarModal extends Modal {
   }
 
   renderLegend(view) {
+    const isFocus = this.metric === 'focus';
     const legend = view.createDiv({ cls: 'mj-cal-legend' });
-    legend.createSpan({ text: tr('偏少', 'Low') });
+    legend.createSpan({ text: isFocus ? tr('轻度', 'Light') : tr('偏少', 'Low') });
     for (const i of [1, 2, 3]) {
       const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
       cell.title = this.levelLabel(i);
     }
-    legend.createSpan({ cls: 'mj-legend-mid', text: tr('合适', 'Target') });
+    legend.createSpan({ cls: 'mj-legend-mid', text: isFocus ? tr('达标', 'Goal') : tr('合适', 'Target') });
     const c4 = legend.createDiv({ cls: 'mj-heat-cell lv4' });
     c4.title = this.levelLabel(4);
-    legend.createSpan({ cls: 'mj-legend-mid', text: tr('偏多', 'High') });
+    legend.createSpan({ cls: 'mj-legend-mid', text: isFocus ? tr('深度', 'Deep') : tr('偏多', 'High') });
     for (const i of [5, 6, 7]) {
       const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
       cell.title = this.levelLabel(i);
@@ -4749,46 +4781,88 @@ class CalendarModal extends Modal {
       if (active) active.classList.remove('is-selected');
       if (cell) cell.classList.add('is-selected');
 
-      const entries = await this.plugin.readDayEntries(ds);
+      const isFocus = this.metric === 'focus';
+      const dayPayload = isFocus ? await readDayPayload(this.app, this.plugin, ds) : null;
+      const entries = isFocus ? [] : await this.plugin.readDayEntries(ds);
       if (gen !== this._gen || !box.parentNode) return;
       const bodyEl = this.bodyEl;
       const h0 = bodyEl.offsetHeight;
       box.empty();
-      const t = sumTotals(entries);
-      const tg = this.plugin.settings.targets;
-      const st = this.plugin.settings;
 
-      const head = box.createDiv({ cls: 'mj-cal-detail-head' });
-      head.createDiv({ cls: 'mj-cal-detail-date', text: fmtDayTitle(ds) });
-      head.createDiv({
-        cls: 'mj-cal-detail-sum',
-        text: `${energyVal(t.calories, st)} / ${energyVal(tg.calories, st)} ${energyUnit(st)}`,
-      });
+      if (isFocus) {
+        const sessions = normalizeFocus(dayPayload && dayPayload.focus).sessions.filter((x) => !x.mode || x.mode === 'work');
+        const totalMin = sessions.reduce((acc, x) => acc + num(x.minutes), 0);
+        const focusGoal = this.metricTarget();
+        const avgMin = sessions.length ? round(totalMin / sessions.length) : 0;
+        const pct = focusGoal > 0 ? round((totalMin / focusGoal) * 100) : 0;
 
-      const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
-      const pair = (label, val, target) => {
-        const el = nums.createDiv({ cls: 'mj-cal-detail-num' });
-        el.createDiv({ cls: 'mj-cal-detail-val', text: `${round(val)}g` });
-        el.createDiv({ cls: 'mj-cal-detail-label', text: `${label} / ${round(target)}` });
-      };
-      pair(tr('碳水', 'Carbs'), t.carbs, tg.carbs);
-      pair(tr('蛋白', 'Protein'), t.protein, tg.protein);
-      pair(tr('脂肪', 'Fat'), t.fat, tg.fat);
+        const head = box.createDiv({ cls: 'mj-cal-detail-head' });
+        head.createDiv({ cls: 'mj-cal-detail-date', text: fmtDayTitle(ds) });
+        head.createDiv({
+          cls: 'mj-cal-detail-sum',
+          text: `${round(totalMin)} / ${round(focusGoal)} ${tr('分钟', 'min')}`,
+        });
 
-      if (entries.length) {
-        const list = box.createDiv({ cls: 'mj-cal-detail-list' });
-        for (const e of entries.slice().sort(byTime)) {
-          const row = list.createDiv({ cls: 'mj-cal-detail-row' });
-          row.createSpan({ cls: 'mj-cal-detail-time', text: e.time || '--:--' });
-          row.createSpan({ cls: 'mj-cal-detail-type', text: mealLabel(e.type) });
-          row.createSpan({
-            cls: 'mj-cal-detail-names',
-            text: (e.items || []).map((i) => i.name).filter(Boolean).join(tr('、', ', ')) || '—',
-          });
-          row.createSpan({ cls: 'mj-cal-detail-cal', text: energyText(e.calories, st) });
+        const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
+        const fPair = (label, val) => {
+          const el = nums.createDiv({ cls: 'mj-cal-detail-num' });
+          el.createDiv({ cls: 'mj-cal-detail-val', text: val });
+          el.createDiv({ cls: 'mj-cal-detail-label', text: label });
+        };
+        fPair(tr('专注次数', 'Sessions'), `${sessions.length}${tr(' 次', '')}`);
+        fPair(tr('单次均长', 'Avg len'), `${avgMin} ${tr('分', 'm')}`);
+        fPair(tr('目标达成', 'Goal'), `${pct}%`);
+
+        if (sessions.length) {
+          const list = box.createDiv({ cls: 'mj-cal-detail-list' });
+          for (const s of sessions) {
+            const row = list.createDiv({ cls: 'mj-cal-detail-row' });
+            const rangeTxt = s.start && s.end ? `${s.start}-${s.end}` : s.start || '--:--';
+            row.createSpan({ cls: 'mj-cal-detail-time', text: rangeTxt });
+            row.createSpan({ cls: 'mj-cal-detail-type', text: '🍅' });
+            row.createSpan({ cls: 'mj-cal-detail-names', text: s.label || tr('专注时段', 'Focus session') });
+            row.createSpan({ cls: 'mj-cal-detail-cal', text: `${round(s.minutes)} ${tr('分', 'm')}` });
+          }
+        } else {
+          box.createDiv({ cls: 'mj-cal-detail-hint', text: tr('当天暂无番茄钟专注记录', 'No focus sessions logged on this day') });
         }
       } else {
-        box.createDiv({ cls: 'mj-cal-detail-hint', text: tr('当天未记录（可在面板里切到这天补记）', 'Nothing logged (switch to this day in the panel to backfill)') });
+        const t = sumTotals(entries);
+        const tg = this.plugin.settings.targets;
+        const st = this.plugin.settings;
+
+        const head = box.createDiv({ cls: 'mj-cal-detail-head' });
+        head.createDiv({ cls: 'mj-cal-detail-date', text: fmtDayTitle(ds) });
+        head.createDiv({
+          cls: 'mj-cal-detail-sum',
+          text: `${energyVal(t.calories, st)} / ${energyVal(tg.calories, st)} ${energyUnit(st)}`,
+        });
+
+        const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
+        const pair = (label, val, target) => {
+          const el = nums.createDiv({ cls: 'mj-cal-detail-num' });
+          el.createDiv({ cls: 'mj-cal-detail-val', text: `${round(val)}g` });
+          el.createDiv({ cls: 'mj-cal-detail-label', text: `${label} / ${round(target)}` });
+        };
+        pair(tr('碳水', 'Carbs'), t.carbs, tg.carbs);
+        pair(tr('蛋白', 'Protein'), t.protein, tg.protein);
+        pair(tr('脂肪', 'Fat'), t.fat, tg.fat);
+
+        if (entries.length) {
+          const list = box.createDiv({ cls: 'mj-cal-detail-list' });
+          for (const e of entries.slice().sort(byTime)) {
+            const row = list.createDiv({ cls: 'mj-cal-detail-row' });
+            row.createSpan({ cls: 'mj-cal-detail-time', text: e.time || '--:--' });
+            row.createSpan({ cls: 'mj-cal-detail-type', text: mealLabel(e.type) });
+            row.createSpan({
+              cls: 'mj-cal-detail-names',
+              text: (e.items || []).map((i) => i.name).filter(Boolean).join(tr('、', ', ')) || '—',
+            });
+            row.createSpan({ cls: 'mj-cal-detail-cal', text: energyText(e.calories, st) });
+          }
+        } else {
+          box.createDiv({ cls: 'mj-cal-detail-hint', text: tr('当天未记录（可在面板里切到这天补记）', 'Nothing logged (switch to this day in the panel to backfill)') });
+        }
       }
 
       const jump = box.createSpan({ cls: 'mj-cal-detail-jump' });
@@ -7126,6 +7200,7 @@ class MealJournalSettingTab extends PluginSettingTab {
         numSetting(tr('短休息时长（分钟）', 'Short break (min)'), '', 'pomodoroShortMin', 1, 60, 5);
         numSetting(tr('长休息时长（分钟）', 'Long break (min)'), '', 'pomodoroLongMin', 1, 90, 15);
         numSetting(tr('长休息间隔（轮）', 'Long break interval'), tr('每完成几轮专注后进入一次长休息。', 'Sessions before a long break.'), 'pomodoroLongEvery', 2, 8, 4);
+        numSetting(tr('每日专注目标（分钟）', 'Daily focus goal (min)'), tr('用于统计日历的热力图色阶与趋势目标参考线。', 'Used for heatmap shading and trend target line in Statistics.'), 'pomodoroDailyTargetMin', 10, 720, 120);
 
         new Setting(pomoBox)
           .setName(tr('专注结束自动开始休息', 'Auto-start break'))
@@ -7830,9 +7905,12 @@ class MealJournalPlugin extends Plugin {
           const obj = JSON.parse(fence[1]) || {};
           if (obj.date && /^\d{4}-\d{2}-\d{2}$/.test(obj.date)) date = obj.date;
           const t = sumTotals(Array.isArray(obj.entries) ? obj.entries : []);
+          const fInfo = sumFocusMinutes(obj.focus);
           row = Object.assign({}, t, {
             water: num(obj.water),
             supps: obj.supps && typeof obj.supps === 'object' ? obj.supps : {},
+            focus: fInfo.minutes,
+            focusCount: fInfo.count,
           });
         }
       } catch (e) {

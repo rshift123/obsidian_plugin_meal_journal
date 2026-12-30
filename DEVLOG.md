@@ -4,6 +4,24 @@
 
 ---
 
+## 2026-12-30（第 2 次迭代）— 统计日历新增「专注时长」指标维度
+
+- **迭代主题**：打通专注番茄钟的数据复盘闭环，在统计日历（月历 / 年度热力图 / 趋势折线图）中新增「专注时长」维度与每日专注明细视图。
+- **GitHub 灵感来源**：
+  - [mProjectsCode/obsidian-heatmap-tracker-plugin (Heatmap Tracker)](https://github.com/mProjectsCode/obsidian-heatmap-tracker-plugin)（MIT）：借鉴其将每日专注/活动数据直接映射为年度热力图并支持点击单日查看与跳转笔记的流畅复盘体验。
+- **核心改动**：
+  - `main.js`：
+    - 新增纯函数 `sumFocusMinutes()` 汇总每日 `work` 专注分钟数与次数，并在 `collectDailyTotals()` 中同步采集 `focus` 与 `focusCount`。
+    - 在 `buildMetrics()` 中按 `modules.pomodoro` 开关动态追加「专注（分钟）」统计指标。
+    - 在 `DEFAULT_SETTINGS` 与设置页「🧩 模块 → 专注番茄钟」新增 `pomodoroDailyTargetMin`（每日专注目标分钟，默认 120 分钟），驱动热力图色阶与趋势参考线。
+    - 增强 `CalendarModal`：为 `focus` 指标提供正向激励图例与悬浮文案（轻度 / 达标 / 深度 / 高能心流），无专注日不显示 `0` 以保持月历与趋势日均干净；点选单日详情区改为展示当日专注总时长、专注次数、单次均长、目标达成率与逐条专注时段明细，仍支持点击跳转当天笔记。
+  - `ROADMAP.md` & `DEVLOG.md`：勾选番茄钟统计闭环进度并记录本次改动。
+- **已知限制**：
+  - 专注统计依赖 `meal-log` 代码块中的 `focus` 字段，仅在当日产生过专注记录时才会点亮日历格子。
+- **发版状态**：待聚合发版（本机未检测到 `gh` CLI，按分级发版策略仅推送代码至 `main`，跳过递增版本号、打 tag 与发 Release）。
+
+---
+
 ## 2026-12-30 — 模块中心（Life Hub）与专注番茄钟独立模块
 
 - **迭代主题**：新增设置页「🧩 模块」管理中心，并落地第一个非饮食独立领域模块「专注番茄钟（Pomodoro Focus）」。
