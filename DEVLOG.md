@@ -4,6 +4,26 @@
 
 ---
 
+## 2026-12-31 — v0.18.0：运动与健身记录独立模块（Fitness Tracker）
+
+- **迭代主题**：上线「运动与健身（Fitness）」独立可开关模块，支持力量训练（动作/负重/组次/自动算容量）、有氧运动打卡与今日体重记录，所有数据本地随当日 `meal-log` 笔记保存。
+- **GitHub 灵感来源**：
+  - [Piero24/obsidian-gym-tracker](https://github.com/Piero24/obsidian-gym-tracker)（开源社区插件）：借鉴其零 Vault 文件污染的轻量存储思路与常用动作快选录入交互。
+  - [paulchiu/obsidian-fitkit](https://github.com/paulchiu/obsidian-fitkit)（开源社区插件）：借鉴其面向移动端健身房场景的低摩擦结构化表单（力量组次重量 + 有氧时长 + 体重）。
+- **核心改动**：
+  - `main.js`：
+    - 在 `DEFAULT_SETTINGS` 新增 `modules.fitness: true`、`fitnessWeightUnit: 'kg'`、`fitnessWeeklyGoalDays: 4`。
+    - 新增纯函数 `normalizeFitness()`、`calcFitnessStats()`、`hasFitnessData()`，扩展 `readDayPayload` / `writeDay` / `rebuildAllNotes` 保留可选的 `fitness` 字段（无健身与体重记录时不写入冗余键，100% 向后兼容旧饮食笔记）。
+    - 新增独立模块 `renderFitnessCard()`：包含顶栏容量/有氧摘要徽章、今日体重内联保存行、力量/有氧胶囊切换、常用动作快选标签、紧凑输入表单与当日训练明细列表（支持一键删除）。
+    - 设置页「🧩 模块」Tab 新增「🏋️ 运动与健身记录」开关与单位/周目标配置；新增 `log-workout` 命令与 `obsidian://meal-journal?action=fitness` URI 协议入口。
+  - `styles.css`：新增 `.mj-fit-*` 样式，遵循全套 `--mj-*` 主题变量、深浅色适配与移动端触控规范。
+  - `manifest.json`、`versions.json`、`ROADMAP.md`、`DEVLOG.md`：递增版本号至 `0.18.0` 并更新演进台账。
+- **已知限制**：
+  - 体重趋势折线图与运动热力图暂未接入统计日历（计划作为下一步小切片打通）。
+- **发版状态**：发布 `0.18.0`（推送 tag `0.18.0` 触发 `.github/workflows/release.yml` 自动发版）。
+
+---
+
 ## 2026-12-30（第 2 次迭代）— 统计日历新增「专注时长」指标维度
 
 - **迭代主题**：打通专注番茄钟的数据复盘闭环，在统计日历（月历 / 年度热力图 / 趋势折线图）中新增「专注时长」维度与每日专注明细视图。

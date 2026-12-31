@@ -259,6 +259,7 @@ const DEFAULT_SETTINGS = {
   // ---- 生活模块中心（Life Hub）----
   modules: {
     pomodoro: true,
+    fitness: true,
   },
   pomodoroWorkMin: 25,
   pomodoroShortMin: 5,
@@ -267,6 +268,8 @@ const DEFAULT_SETTINGS = {
   pomodoroDailyTargetMin: 120,
   pomodoroAutoBreak: false,
   pomodoroSound: true,
+  fitnessWeightUnit: 'kg',
+  fitnessWeeklyGoalDays: 4,
 
   // ---- 个人食物字典 ----
   foodDictPath: '',
@@ -1914,6 +1917,59 @@ function sumFocusMinutes(raw) {
   };
 }
 
+function normalizeFitness(raw) {
+  const src = raw && typeof raw === 'object' ? raw : {};
+  const wKg = src.weightKg != null && src.weightKg !== '' && num(src.weightKg) > 0 ? round1(num(src.weightKg)) : null;
+  const list = Array.isArray(src.workouts) ? src.workouts : [];
+  const workouts = list
+    .filter((w) => w && typeof w === 'object' && String(w.name || '').trim())
+    .map((w) => ({
+      id: String(w.id || `fit_${Date.now()}`),
+      time: String(w.time || ''),
+      kind: w.kind === 'cardio' ? 'cardio' : 'strength',
+      name: String(w.name || '').trim().slice(0, 40),
+      sets: Math.max(0, round(num(w.sets))),
+      reps: Math.max(0, round(num(w.reps))),
+      weight: Math.max(0, round1(num(w.weight))),
+      durationMin: Math.max(0, round(num(w.durationMin))),
+      distanceKm: Math.max(0, round1(num(w.distanceKm))),
+      calories: Math.max(0, round(num(w.calories))),
+    }));
+  return { weightKg: wKg, workouts };
+}
+
+function calcFitnessStats(raw) {
+  const fit = normalizeFitness(raw);
+  let volume = 0;
+  let strengthCount = 0;
+  let cardioMin = 0;
+  let cardioCount = 0;
+  for (const w of fit.workouts) {
+    if (w.kind === 'cardio') {
+      cardioCount += 1;
+      cardioMin += num(w.durationMin);
+    } else {
+      strengthCount += 1;
+      const s = Math.max(1, num(w.sets) || 1);
+      const r = Math.max(1, num(w.reps) || 1);
+      volume += s * r * num(w.weight);
+    }
+  }
+  return {
+    weightKg: fit.weightKg,
+    totalCount: fit.workouts.length,
+    strengthCount,
+    cardioCount,
+    volume: round(volume),
+    cardioMin: round(cardioMin),
+  };
+}
+
+function hasFitnessData(raw) {
+  const fit = normalizeFitness(raw);
+  return fit.weightKg != null || fit.workouts.length > 0;
+}
+
 async function readDayPayload(app, plugin, dateStr) {
   const settings = plugin.settings || {};
   const base = {
@@ -1925,6 +1981,7 @@ async function readDayPayload(app, plugin, dateStr) {
     caffeine: 0,
     supps: {},
     focus: { sessions: [] },
+    fitness: { weightKg: null, workouts: [] },
     summary: '',
     summaryAt: '',
   };
@@ -1943,6 +2000,7 @@ async function readDayPayload(app, plugin, dateStr) {
         caffeine: num(obj.caffeine),
         supps: obj.supps && typeof obj.supps === 'object' ? obj.supps : {},
         focus: normalizeFocus(obj.focus),
+        fitness: normalizeFitness(obj.fitness),
         summary: String(obj.summary || ''),
         summaryAt: String(obj.summaryAt || ''),
       });
@@ -1973,6 +2031,7 @@ async function writeDay(app, settings, dateStr, payload) {
   let next = content;
   if (!next.trim()) next = skeleton(dateStr, !!settings.writeFrontmatter);
   const focusNorm = normalizeFocus(day.focus);
+  const fitnessNorm = normalizeFitness(day.fitness);
   const blockData = {
     v: 2,
     date: dateStr,
@@ -1985,6 +2044,7 @@ async function writeDay(app, settings, dateStr, payload) {
     summaryAt: String(day.summaryAt || ''),
   };
   if (focusNorm.sessions.length) blockData.focus = focusNorm;
+  if (hasFitnessData(fitnessNorm)) blockData.fitness = fitnessNorm;
   next = setNoteBlock(next, blockData);
   if (settings.writeFrontmatter) {
     next = setFrontmatter(next, {
@@ -5853,6 +5913,295 @@ function renderPomodoroCard(parent, plugin, dayData, curDate) {
 }
 
 /* ==================================================================
+ * MODULE: FITNESS TRACKER（运动与健身记录独立模块）
+ * 自包含力量训练（动作/负重/组次/容量）、有氧运动打卡与今日体重记录。
+ * 灵感参考：obsidian-gym-tracker（零库污染）、obsidian-fitkit（低摩擦表单）。
+ * ================================================================== */
+
+const FITNESS_STRENGTH_PRESETS = [
+  ['杠铃卧推', 'Bench Press'],
+  ['深蹲', 'Squat'],
+  ['硬拉', 'Deadlift'],
+  ['引体向上', 'Pull-up'],
+  ['哑铃推举', 'Shoulder Press'],
+];
+
+const FITNESS_CARDIO_PRESETS = [
+  ['跑步', 'Run'],
+  ['骑行', 'Cycling'],
+  ['快走', 'Brisk Walk'],
+  ['游泳', 'Swim'],
+  ['跳绳', 'Jump Rope'],
+];
+
+function renderFitnessCard(parent, plugin, dayData, curDate) {
+  const s = plugin.settings || DEFAULT_SETTINGS;
+  const mods = s.modules || DEFAULT_SETTINGS.modules;
+  if (mods && mods.fitness === false) return;
+
+  const unit = s.fitnessWeightUnit === 'lb' ? 'lb' : 'kg';
+  const toDispWeight = (kg) => (unit === 'lb' ? round1(num(kg) * 2.20462) : round1(num(kg)));
+  const toKgWeight = (val) => (unit === 'lb' ? round1(num(val) / 2.20462) : round1(num(val)));
+
+  const fit = normalizeFitness(dayData && dayData.fitness);
+  const stats = calcFitnessStats(fit);
+
+  const card = parent.createDiv({ cls: 'mj-fit-card' });
+
+  // 顶栏
+  const head = card.createDiv({ cls: 'mj-fit-head' });
+  const title = head.createDiv({ cls: 'mj-fit-title' });
+  const ico = title.createSpan({ cls: 'mj-fit-ico' });
+  iconTo(ico, 'activity');
+  title.createSpan({ text: tr('运动与健身', 'Fitness & workouts') });
+
+  const badgeParts = [];
+  if (stats.strengthCount > 0) badgeParts.push(`🏋️ ${stats.volume > 0 ? `${stats.volume}${unit}` : `${stats.strengthCount}${tr('项', '')}`}`);
+  if (stats.cardioCount > 0) badgeParts.push(`🏃 ${stats.cardioMin}m`);
+  const badge = head.createSpan({
+    cls: `mj-fit-badge${stats.totalCount > 0 ? ' has-data' : ''}`,
+    text: badgeParts.length ? badgeParts.join(' · ') : tr('休息日', 'Rest day'),
+  });
+  badge.title = tr('当日训练总量与有氧时长', 'Today\u2019s training volume & cardio minutes');
+
+  // 今日体重轻量内联行
+  const weightRow = card.createDiv({ cls: 'mj-fit-weight-row' });
+  weightRow.createSpan({ cls: 'mj-fit-weight-lbl', text: tr('今日体重', 'Weight') });
+  const weightWrap = weightRow.createDiv({ cls: 'mj-fit-weight-ctrl' });
+  const weightInput = weightWrap.createEl('input', {
+    cls: 'mj-fit-num-in mj-fit-weight-in',
+    attr: {
+      type: 'number',
+      step: '0.1',
+      min: '20',
+      max: '400',
+      placeholder: fit.weightKg != null ? String(toDispWeight(fit.weightKg)) : tr('选填', 'Optional'),
+    },
+  });
+  if (fit.weightKg != null) weightInput.value = String(toDispWeight(fit.weightKg));
+  weightWrap.createSpan({ cls: 'mj-fit-unit', text: unit });
+  const saveWBtn = weightWrap.createEl('button', {
+    cls: 'mj-fit-mini-btn',
+    text: tr('保存', 'Save'),
+    attr: { type: 'button' },
+  });
+  const submitWeight = async () => {
+    const rawStr = String(weightInput.value || '').trim();
+    const nextKg = rawStr === '' ? null : toKgWeight(rawStr);
+    if (nextKg != null && (nextKg < 15 || nextKg > 350)) {
+      notify(tr('请输入合理的体重数值', 'Enter a valid body weight'), 2200);
+      return;
+    }
+    try {
+      await plugin.setFitnessWeight(nextKg, curDate);
+      playUiSound('check');
+      notify(
+        nextKg != null
+          ? tr(`已记录体重 ${toDispWeight(nextKg)} ${unit}`, `Weight saved: ${toDispWeight(nextKg)} ${unit}`)
+          : tr('已清除当日体重', 'Body weight cleared'),
+        1600
+      );
+    } catch (err) {
+      notify(tr('保存失败：', 'Save failed: ') + errMsg(err), 4000);
+    }
+  };
+  saveWBtn.addEventListener('click', submitWeight);
+  weightInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      submitWeight();
+    }
+  });
+
+  // 模式切换：力量 / 有氧
+  let kind = 'strength';
+  const modeBar = card.createDiv({ cls: 'mj-fit-modes' });
+  const btnStrength = modeBar.createEl('button', {
+    cls: 'mj-fit-mode-btn is-active',
+    text: tr('🏋️ 力量训练', '🏋️ Strength'),
+    attr: { type: 'button' },
+  });
+  const btnCardio = modeBar.createEl('button', {
+    cls: 'mj-fit-mode-btn',
+    text: tr('🏃 有氧运动', '🏃 Cardio'),
+    attr: { type: 'button' },
+  });
+
+  // 快选动作胶囊
+  const presetsWrap = card.createDiv({ cls: 'mj-fit-presets' });
+
+  // 表单区
+  const form = card.createDiv({ cls: 'mj-fit-form' });
+  const nameInput = form.createEl('input', {
+    cls: 'mj-fit-name-in',
+    attr: { type: 'text', maxlength: '40' },
+  });
+
+  const metricsRow = form.createDiv({ cls: 'mj-fit-metrics' });
+
+  const submitBtn = form.createEl('button', {
+    cls: 'mj-fit-submit',
+    text: tr('+ 记录运动', '+ Log workout'),
+    attr: { type: 'button' },
+  });
+
+  let wIn = null;
+  let setsIn = null;
+  let repsIn = null;
+  let durIn = null;
+  let distIn = null;
+
+  const paintForm = () => {
+    btnStrength.toggleClass('is-active', kind === 'strength');
+    btnCardio.toggleClass('is-active', kind === 'cardio');
+    presetsWrap.empty();
+    const list = kind === 'strength' ? FITNESS_STRENGTH_PRESETS : FITNESS_CARDIO_PRESETS;
+    for (const [zh, en] of list) {
+      const lbl = tr(zh, en);
+      const pill = presetsWrap.createEl('button', {
+        cls: 'mj-fit-preset-pill',
+        text: lbl,
+        attr: { type: 'button' },
+      });
+      pill.addEventListener('click', () => {
+        nameInput.value = lbl;
+        playUiSound('tick');
+        nameInput.focus();
+      });
+    }
+
+    nameInput.placeholder =
+      kind === 'strength'
+        ? tr('动作名称（如：杠铃卧推）', 'Exercise (e.g. Bench Press)')
+        : tr('有氧项目（如：慢跑、骑行）', 'Activity (e.g. Run, Cycling)');
+
+    metricsRow.empty();
+    if (kind === 'strength') {
+      const makeField = (label, val, step) => {
+        const box = metricsRow.createDiv({ cls: 'mj-fit-field' });
+        box.createSpan({ cls: 'mj-fit-field-lbl', text: label });
+        return box.createEl('input', {
+          cls: 'mj-fit-num-in',
+          attr: { type: 'number', min: '0', step: step || '1', value: String(val) },
+        });
+      };
+      wIn = makeField(tr(`负重(${unit})`, `Wt(${unit})`), 40, '0.5');
+      setsIn = makeField(tr('组数', 'Sets'), 4, '1');
+      repsIn = makeField(tr('次数', 'Reps'), 10, '1');
+      durIn = null;
+      distIn = null;
+    } else {
+      const makeField = (label, val, step, placeholder) => {
+        const box = metricsRow.createDiv({ cls: 'mj-fit-field' });
+        box.createSpan({ cls: 'mj-fit-field-lbl', text: label });
+        return box.createEl('input', {
+          cls: 'mj-fit-num-in',
+          attr: { type: 'number', min: '0', step: step || '1', value: val != null ? String(val) : '', placeholder: placeholder || '' },
+        });
+      };
+      durIn = makeField(tr('时长(分)', 'Min'), 30, '1');
+      distIn = makeField(tr('距离(km)', 'Dist(km)'), '', '0.1', tr('选填', 'Opt'));
+      wIn = null;
+      setsIn = null;
+      repsIn = null;
+    }
+  };
+
+  btnStrength.addEventListener('click', () => {
+    if (kind === 'strength') return;
+    kind = 'strength';
+    paintForm();
+  });
+  btnCardio.addEventListener('click', () => {
+    if (kind === 'cardio') return;
+    kind = 'cardio';
+    paintForm();
+  });
+  paintForm();
+
+  const submitWorkout = async () => {
+    const name = String(nameInput.value || '').trim();
+    if (!name) {
+      notify(tr('请先输入或选择运动项目', 'Enter or pick an exercise first'), 2000);
+      nameInput.focus();
+      return;
+    }
+    const payload = {
+      id: `fit_${Date.now()}`,
+      time: moment().format('HH:mm'),
+      kind,
+      name,
+    };
+    if (kind === 'strength') {
+      payload.weight = Math.max(0, round1(num(wIn && wIn.value)));
+      payload.sets = Math.max(1, round(num(setsIn && setsIn.value) || 1));
+      payload.reps = Math.max(1, round(num(repsIn && repsIn.value) || 1));
+    } else {
+      payload.durationMin = Math.max(1, round(num(durIn && durIn.value) || 1));
+      payload.distanceKm = Math.max(0, round1(num(distIn && distIn.value)));
+    }
+    submitBtn.disabled = true;
+    try {
+      await plugin.addFitnessWorkout(payload, curDate);
+      playUiSound('bloom');
+      notify(tr(`已记录「${truncate(name, 16)}」`, `Logged "${truncate(name, 16)}"`), 1800);
+    } catch (err) {
+      notify(tr('记录失败：', 'Log failed: ') + errMsg(err), 4000);
+    } finally {
+      if (submitBtn.isConnected) submitBtn.disabled = false;
+    }
+  };
+
+  submitBtn.addEventListener('click', submitWorkout);
+  nameInput.addEventListener('keydown', (ev) => {
+    if (ev.key === 'Enter') {
+      ev.preventDefault();
+      submitWorkout();
+    }
+  });
+
+  // 当日训练明细列表
+  if (fit.workouts.length) {
+    const listEl = card.createDiv({ cls: 'mj-fit-list' });
+    for (const w of [...fit.workouts].reverse()) {
+      const row = listEl.createDiv({ cls: 'mj-fit-item' });
+      row.createSpan({ cls: 'mj-fit-item-ico', text: w.kind === 'cardio' ? '🏃' : '🏋️' });
+      const mid = row.createDiv({ cls: 'mj-fit-item-mid' });
+      mid.createDiv({ cls: 'mj-fit-item-name', text: w.name });
+      let detailTxt = '';
+      if (w.kind === 'cardio') {
+        const parts = [`${round(w.durationMin)}${tr('分钟', 'm')}`];
+        if (w.distanceKm > 0) parts.push(`${round1(w.distanceKm)}km`);
+        if (w.time) parts.unshift(w.time);
+        detailTxt = parts.join(' · ');
+      } else {
+        const vol = round(Math.max(1, w.sets) * Math.max(1, w.reps) * w.weight);
+        const parts = [];
+        if (w.time) parts.push(w.time);
+        parts.push(w.weight > 0 ? `${round1(w.weight)}${unit} × ${w.sets}×${w.reps}` : `${w.sets}×${w.reps}`);
+        if (vol > 0) parts.push(`${tr('容量', 'Vol')} ${vol}${unit}`);
+        detailTxt = parts.join(' · ');
+      }
+      mid.createDiv({ cls: 'mj-fit-item-sub', text: detailTxt });
+
+      const delBtn = row.createEl('button', {
+        cls: 'mj-fit-item-del',
+        text: '×',
+        attr: { type: 'button', 'aria-label': tr('删除此运动记录', 'Delete workout') },
+      });
+      delBtn.addEventListener('click', async () => {
+        playUiSound('uncheck');
+        try {
+          await plugin.removeFitnessWorkout(w.id, curDate);
+        } catch (err) {
+          notify(tr('删除失败：', 'Delete failed: ') + errMsg(err), 4000);
+        }
+      });
+    }
+  }
+}
+
+/* ==================================================================
  * 侧边栏面板
  * 渲染采用「后台建好再整体替换」，避免先清空再等文件读取造成的闪烁；
  * 切换日期时内容区左右滑入，圆环从上一天的数值平滑过渡到新值。
@@ -6136,6 +6485,11 @@ class MealDashboardView extends ItemView {
     }
     if (cfg.modules && cfg.modules.pomodoro !== false) {
       this._pomoUnsub = renderPomodoroCard(body, this.plugin, dayData, curDate);
+    }
+
+    // 5.6 运动与健身模块（Life Hub 独立可开关）
+    if (cfg.modules && cfg.modules.fitness !== false) {
+      renderFitnessCard(body, this.plugin, dayData, curDate);
     }
 
     // 6. 当日餐次
@@ -7223,12 +7577,51 @@ class MealJournalSettingTab extends PluginSettingTab {
           );
       }
 
+      new Setting(pane)
+        .setName(tr('🏋️ 运动与健身记录', '🏋️ Fitness & workouts'))
+        .setDesc(tr('记录力量训练（动作/负重/组次/自动算容量）、有氧运动时长与每日体重（本地随当日笔记保存）。', 'Log strength sets/volume, cardio duration, and daily body weight locally in your day note.'))
+        .addToggle((t) =>
+          t.setValue(mods.fitness !== false).onChange(async (v) => {
+            mods.fitness = v;
+            await this.plugin.saveSettings();
+            this.plugin.refreshDashboard();
+            this.display();
+          })
+        );
+
+      if (mods.fitness !== false) {
+        const fitBox = pane.createDiv({ cls: 'mj-mod-sub' });
+        new Setting(fitBox)
+          .setName(tr('重量单位', 'Weight unit'))
+          .setDesc(tr('用于体重与力量训练负重显示。', 'Unit for body weight and lifting loads.'))
+          .addDropdown((dd) => {
+            dd.addOption('kg', 'kg');
+            dd.addOption('lb', 'lb');
+            dd.setValue(s.fitnessWeightUnit === 'lb' ? 'lb' : 'kg');
+            dd.onChange(async (v) => {
+              s.fitnessWeightUnit = v === 'lb' ? 'lb' : 'kg';
+              await this.plugin.saveSettings();
+              this.plugin.refreshDashboard();
+            });
+          });
+
+        new Setting(fitBox)
+          .setName(tr('每周训练目标（天）', 'Weekly workout goal (days)'))
+          .addText((t) => {
+            t.inputEl.type = 'number';
+            t.inputEl.min = '1';
+            t.inputEl.max = '7';
+            t.inputEl.addClass('mj-target-input');
+            t.setValue(String(num(s.fitnessWeeklyGoalDays) || 4));
+            t.onChange(async (v) => {
+              s.fitnessWeeklyGoalDays = Math.max(1, Math.min(7, Math.round(num(v) || 4)));
+              await this.plugin.saveSettings();
+            });
+          });
+      }
+
       const soon = pane.createDiv({ cls: 'mj-mod-soon' });
       soon.createDiv({ cls: 'mj-mod-soon-title', text: tr('规划中的模块', 'Planned modules') });
-      soon.createDiv({
-        cls: 'mj-mod-soon-item',
-        text: tr('🏋️ 运动与健身记录 — 力量训练容量、有氧打卡与体重趋势', '🏋️ Fitness & workouts — strength volume, cardio logs & weight trend'),
-      });
       soon.createDiv({
         cls: 'mj-mod-soon-item',
         text: tr('💬 本地 Agent / QQ 桥接 — 可配置 Webhook / WebSocket 客户端与快捷收发面板', '💬 Local Agent / QQ bridge — configurable Webhook / WebSocket client UI'),
@@ -7639,6 +8032,8 @@ class MealJournalPlugin extends Plugin {
       else if (action === 'pomodoro') {
         this.activateView();
         if (this.pomodoro && this.pomodoro.isEnabled()) this.pomodoro.toggle();
+      } else if (action === 'fitness') {
+        this.activateView();
       } else this.activateView();
     });
 
@@ -7708,6 +8103,17 @@ class MealJournalPlugin extends Plugin {
           return;
         }
         this.pomodoro.toggle();
+      },
+    });
+    this.addCommand({
+      id: 'log-workout',
+      name: tr('记录运动与健身', 'Log workout & fitness'),
+      callback: () => {
+        if (this.settings.modules && this.settings.modules.fitness === false) {
+          notify(tr('请先在「设置 → 🧩 模块」中开启运动与健身模块', 'Enable Fitness & workouts in Settings → Modules first'), 3000);
+          return;
+        }
+        this.activateView();
       },
     });
 
@@ -7957,6 +8363,9 @@ class MealJournalPlugin extends Plugin {
         };
         if (prev.focus && Array.isArray(prev.focus.sessions) && prev.focus.sessions.length) {
           rebuiltBlock.focus = prev.focus;
+        }
+        if (hasFitnessData(prev.fitness)) {
+          rebuiltBlock.fitness = normalizeFitness(prev.fitness);
         }
         let next = setNoteBlock(content, rebuiltBlock);
         if (this.settings.writeFrontmatter) {
@@ -8311,6 +8720,50 @@ class MealJournalPlugin extends Plugin {
     await writeDay(this.app, this.settings, ds, day);
     this.refreshDashboard();
     return focus;
+  }
+
+  async addFitnessWorkout(workout, dateStr) {
+    const ds = dateStr || moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, ds);
+    const fit = normalizeFitness(day.fitness);
+    fit.workouts.push({
+      id: String((workout && workout.id) || `fit_${Date.now()}`),
+      time: String((workout && workout.time) || moment().format('HH:mm')),
+      kind: workout && workout.kind === 'cardio' ? 'cardio' : 'strength',
+      name: String((workout && workout.name) || '').trim().slice(0, 40),
+      sets: Math.max(0, round(num(workout && workout.sets))),
+      reps: Math.max(0, round(num(workout && workout.reps))),
+      weight: Math.max(0, round1(num(workout && workout.weight))),
+      durationMin: Math.max(0, round(num(workout && workout.durationMin))),
+      distanceKm: Math.max(0, round1(num(workout && workout.distanceKm))),
+      calories: Math.max(0, round(num(workout && workout.calories))),
+    });
+    day.fitness = fit;
+    await writeDay(this.app, this.settings, ds, day);
+    this.refreshDashboard();
+    return fit;
+  }
+
+  async removeFitnessWorkout(workoutId, dateStr) {
+    const ds = dateStr || moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, ds);
+    const fit = normalizeFitness(day.fitness);
+    fit.workouts = fit.workouts.filter((w) => w.id !== workoutId);
+    day.fitness = fit;
+    await writeDay(this.app, this.settings, ds, day);
+    this.refreshDashboard();
+    return fit;
+  }
+
+  async setFitnessWeight(weightKg, dateStr) {
+    const ds = dateStr || moment().format('YYYY-MM-DD');
+    const day = await readDayPayload(this.app, this, ds);
+    const fit = normalizeFitness(day.fitness);
+    fit.weightKg = weightKg != null && num(weightKg) > 0 ? round1(num(weightKg)) : null;
+    day.fitness = fit;
+    await writeDay(this.app, this.settings, ds, day);
+    this.refreshDashboard();
+    return fit;
   }
 
   /* ---------------------- 云端收件箱拉取 ---------------------- */
