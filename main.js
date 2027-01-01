@@ -149,6 +149,11 @@ function buildMetrics(settings) {
   if (!settings.modules || settings.modules.pomodoro !== false) {
     list.push({ k: 'focus', label: tr('专注', 'Focus'), unit: tr('分钟', 'min'), icon: 'clock' });
   }
+  if (!settings.modules || settings.modules.fitness !== false) {
+    const wUnit = settings.fitnessWeightUnit === 'lb' ? 'lb' : 'kg';
+    list.push({ k: 'weight', label: tr('体重', 'Weight'), unit: wUnit, icon: 'scale' });
+    list.push({ k: 'workout', label: tr('运动', 'Workout'), unit: tr('项', 'items'), icon: 'activity' });
+  }
   return list;
 }
 
@@ -4502,6 +4507,11 @@ class CalendarModal extends Modal {
     const s = this.plugin.settings || {};
     if (this.metric === 'water') return num(s.waterTarget) || 2000;
     if (this.metric === 'focus') return Math.max(10, num(s.pomodoroDailyTargetMin) || 120);
+    if (this.metric === 'weight') {
+      const profW = s.userProfile && num(s.userProfile.weightKg);
+      return profW > 0 ? round1(profW) : 0;
+    }
+    if (this.metric === 'workout') return 3;
     const adv = s.advTargets || {};
     if (adv[this.metric] != null) return num(adv[this.metric]);
     const tg = s.targets || {};
@@ -4510,7 +4520,12 @@ class CalendarModal extends Modal {
 
   fmtMetric(v) {
     if (v == null) return 0;
-    return this.metric === 'calories' ? energyVal(v, this.plugin.settings) : round(v);
+    if (this.metric === 'calories') return energyVal(v, this.plugin.settings);
+    if (this.metric === 'weight') {
+      const s = this.plugin.settings || {};
+      return s.fitnessWeightUnit === 'lb' ? round1(num(v) * 2.20462) : round1(num(v));
+    }
+    return round(v);
   }
 
   metricValue(ds) {
@@ -4519,6 +4534,14 @@ class CalendarModal extends Modal {
     if (this.metric === 'focus') {
       const m = num(row.focus);
       return m > 0 ? m : null;
+    }
+    if (this.metric === 'weight') {
+      const w = row.weight != null ? num(row.weight) : 0;
+      return w > 0 ? round1(w) : null;
+    }
+    if (this.metric === 'workout') {
+      const c = num(row.workout);
+      return c > 0 ? c : null;
     }
     return num(row[this.metric]);
   }
@@ -4533,6 +4556,17 @@ class CalendarModal extends Modal {
     const v = this.metricValue(ds);
     if (v == null) return 0;
     const target = this.metricTarget();
+    if (this.metric === 'weight') {
+      if (!target) return 4;
+      const diff = v - target;
+      if (diff <= -3) return 1;
+      if (diff <= -1.5) return 2;
+      if (diff < -0.5) return 3;
+      if (diff <= 0.5) return 4;
+      if (diff <= 1.5) return 5;
+      if (diff <= 3) return 6;
+      return 7;
+    }
     if (!target) return 0;
     const r = v / target;
     if (r <= 0) return 0;
@@ -4559,6 +4593,32 @@ class CalendarModal extends Modal {
       ];
       return focusLabels[lv] || '';
     }
+    if (this.metric === 'workout') {
+      const workoutLabels = [
+        '',
+        tr('轻量热身', 'Light'),
+        tr('基础训练', 'Moderate'),
+        tr('稳步推进', 'Solid'),
+        tr('完成目标', 'On target'),
+        tr('进阶强度', 'Strong'),
+        tr('高强度训练', 'Intense'),
+        tr('极限突破', 'Peak'),
+      ];
+      return workoutLabels[lv] || '';
+    }
+    if (this.metric === 'weight') {
+      const weightLabels = [
+        '',
+        tr('明显偏轻', 'Well below'),
+        tr('偏轻', 'Below'),
+        tr('略轻', 'Slightly below'),
+        tr('接近基准', 'Near baseline'),
+        tr('略重', 'Slightly above'),
+        tr('偏重', 'Above'),
+        tr('明显偏重', 'Well above'),
+      ];
+      return weightLabels[lv] || '';
+    }
     const labels = [
       '',
       tr('明显偏少', 'Very low'),
@@ -4574,16 +4634,26 @@ class CalendarModal extends Modal {
 
   renderLegend(view) {
     const isFocus = this.metric === 'focus';
+    const isWorkout = this.metric === 'workout';
+    const isWeight = this.metric === 'weight';
     const legend = view.createDiv({ cls: 'mj-cal-legend' });
-    legend.createSpan({ text: isFocus ? tr('轻度', 'Light') : tr('偏少', 'Low') });
+    legend.createSpan({
+      text: isFocus ? tr('轻度', 'Light') : isWorkout ? tr('轻量', 'Light') : isWeight ? tr('偏轻', 'Lower') : tr('偏少', 'Low'),
+    });
     for (const i of [1, 2, 3]) {
       const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
       cell.title = this.levelLabel(i);
     }
-    legend.createSpan({ cls: 'mj-legend-mid', text: isFocus ? tr('达标', 'Goal') : tr('合适', 'Target') });
+    legend.createSpan({
+      cls: 'mj-legend-mid',
+      text: isFocus || isWorkout ? tr('达标', 'Goal') : isWeight ? tr('基准', 'Base') : tr('合适', 'Target'),
+    });
     const c4 = legend.createDiv({ cls: 'mj-heat-cell lv4' });
     c4.title = this.levelLabel(4);
-    legend.createSpan({ cls: 'mj-legend-mid', text: isFocus ? tr('深度', 'Deep') : tr('偏多', 'High') });
+    legend.createSpan({
+      cls: 'mj-legend-mid',
+      text: isFocus ? tr('深度', 'Deep') : isWorkout ? tr('高强度', 'High') : isWeight ? tr('偏重', 'Higher') : tr('偏多', 'High'),
+    });
     for (const i of [5, 6, 7]) {
       const cell = legend.createDiv({ cls: `mj-heat-cell lv${i}` });
       cell.title = this.levelLabel(i);
@@ -4842,14 +4912,62 @@ class CalendarModal extends Modal {
       if (cell) cell.classList.add('is-selected');
 
       const isFocus = this.metric === 'focus';
-      const dayPayload = isFocus ? await readDayPayload(this.app, this.plugin, ds) : null;
-      const entries = isFocus ? [] : await this.plugin.readDayEntries(ds);
+      const isFitness = this.metric === 'weight' || this.metric === 'workout';
+      const dayPayload = isFocus || isFitness ? await readDayPayload(this.app, this.plugin, ds) : null;
+      const entries = isFocus || isFitness ? [] : await this.plugin.readDayEntries(ds);
       if (gen !== this._gen || !box.parentNode) return;
       const bodyEl = this.bodyEl;
       const h0 = bodyEl.offsetHeight;
       box.empty();
 
-      if (isFocus) {
+      if (isFitness) {
+        const st = this.plugin.settings || DEFAULT_SETTINGS;
+        const unit = st.fitnessWeightUnit === 'lb' ? 'lb' : 'kg';
+        const toDispW = (kg) => (unit === 'lb' ? round1(num(kg) * 2.20462) : round1(num(kg)));
+        const fit = normalizeFitness(dayPayload && dayPayload.fitness);
+        const fStats = calcFitnessStats(fit);
+
+        const head = box.createDiv({ cls: 'mj-cal-detail-head' });
+        head.createDiv({ cls: 'mj-cal-detail-date', text: fmtDayTitle(ds) });
+        head.createDiv({
+          cls: 'mj-cal-detail-sum',
+          text:
+            fStats.weightKg != null
+              ? `${tr('体重', 'Weight')} ${toDispW(fStats.weightKg)} ${unit}`
+              : fStats.totalCount > 0
+                ? tr(`完成 ${fStats.totalCount} 项训练`, `${fStats.totalCount} workout(s)`)
+                : tr('休息日', 'Rest day'),
+        });
+
+        const nums = box.createDiv({ cls: 'mj-cal-detail-nums' });
+        const fitPair = (label, val) => {
+          const el = nums.createDiv({ cls: 'mj-cal-detail-num' });
+          el.createDiv({ cls: 'mj-cal-detail-val', text: val });
+          el.createDiv({ cls: 'mj-cal-detail-label', text: label });
+        };
+        fitPair(tr('训练项数', 'Workouts'), `${fStats.totalCount}${tr(' 项', '')}`);
+        fitPair(tr('力量容量', 'Volume'), `${fStats.volume} ${unit}`);
+        fitPair(tr('有氧时长', 'Cardio'), `${fStats.cardioMin} ${tr('分', 'm')}`);
+
+        if (fit.workouts.length) {
+          const list = box.createDiv({ cls: 'mj-cal-detail-list' });
+          for (const w of fit.workouts) {
+            const row = list.createDiv({ cls: 'mj-cal-detail-row' });
+            row.createSpan({ cls: 'mj-cal-detail-time', text: w.time || '--:--' });
+            row.createSpan({ cls: 'mj-cal-detail-type', text: w.kind === 'cardio' ? '🏃' : '🏋️' });
+            row.createSpan({ cls: 'mj-cal-detail-names', text: w.name });
+            const metricTxt =
+              w.kind === 'cardio'
+                ? `${round(w.durationMin)}${tr('分', 'm')}${w.distanceKm > 0 ? ` · ${round1(w.distanceKm)}km` : ''}`
+                : w.weight > 0
+                  ? `${round1(w.weight)}${unit} × ${w.sets}×${w.reps}`
+                  : `${w.sets}×${w.reps}`;
+            row.createSpan({ cls: 'mj-cal-detail-cal', text: metricTxt });
+          }
+        } else {
+          box.createDiv({ cls: 'mj-cal-detail-hint', text: tr('当天暂无运动训练记录', 'No workouts logged on this day') });
+        }
+      } else if (isFocus) {
         const sessions = normalizeFocus(dayPayload && dayPayload.focus).sessions.filter((x) => !x.mode || x.mode === 'work');
         const totalMin = sessions.reduce((acc, x) => acc + num(x.minutes), 0);
         const focusGoal = this.metricTarget();
@@ -5001,18 +5119,38 @@ class CalendarModal extends Modal {
       cell.createDiv({ cls: 'mj-trend-stat-label', text: label });
     };
     const unitTxt = ` ${meta.unit}`;
-    stat(tr('有效日均', 'Daily avg'), this.fmtMetric(avg), unitTxt);
-    stat(tr('最高单日', 'Peak day'), this.fmtMetric(peak), unitTxt);
-    stat(tr('记录天数', 'Days logged'), recorded.length, tr(' 天', ''));
+    if (this.metric === 'weight') {
+      const latest = recorded.length ? recorded[recorded.length - 1].v : 0;
+      const minW = recorded.length ? Math.min(...recorded.map((p) => p.v)) : 0;
+      stat(tr('最新体重', 'Latest'), recorded.length ? this.fmtMetric(latest) : '—', recorded.length ? unitTxt : '');
+      stat(tr('区间最低', 'Lowest'), recorded.length ? this.fmtMetric(minW) : '—', recorded.length ? unitTxt : '');
+      stat(tr('区间最高', 'Highest'), recorded.length ? this.fmtMetric(peak) : '—', recorded.length ? unitTxt : '');
+    } else {
+      stat(tr('有效日均', 'Daily avg'), this.fmtMetric(avg), unitTxt);
+      stat(tr('最高单日', 'Peak day'), this.fmtMetric(peak), unitTxt);
+      stat(tr('记录天数', 'Days logged'), recorded.length, tr(' 天', ''));
+    }
 
     const W = 480;
     const H = 165;
     const PADX = 14;
     const PADY = 16;
     const target = this.metricTarget();
-    const minRaw = recorded.length ? Math.min(...recorded.map((p) => p.v), target > 0 ? target : Infinity) : 0;
-    const minV = minRaw > 0 && Number.isFinite(minRaw) ? minRaw * 0.72 : 0;
-    const maxV = Math.max(peak, target, minV + 1, 1) * 1.06;
+    let minV = 0;
+    let maxV = 1;
+    if (this.metric === 'weight' && recorded.length) {
+      const vals = recorded.map((p) => p.v);
+      if (target > 0) vals.push(target);
+      const lo = Math.min(...vals);
+      const hi = Math.max(...vals);
+      const pad = Math.max(1, (hi - lo) * 0.3);
+      minV = Math.max(0, lo - pad);
+      maxV = hi + pad;
+    } else {
+      const minRaw = recorded.length ? Math.min(...recorded.map((p) => p.v), target > 0 ? target : Infinity) : 0;
+      minV = minRaw > 0 && Number.isFinite(minRaw) ? minRaw * 0.72 : 0;
+      maxV = Math.max(peak, target, minV + 1, 1) * 1.06;
+    }
     const spanV = Math.max(1, maxV - minV);
     const x = (i) => PADX + (i * (W - PADX * 2)) / Math.max(1, pts.length - 1);
     const y = (v) => H - PADY - (Math.max(0, v - minV) / spanV) * (H - PADY * 2);
@@ -8312,11 +8450,16 @@ class MealJournalPlugin extends Plugin {
           if (obj.date && /^\d{4}-\d{2}-\d{2}$/.test(obj.date)) date = obj.date;
           const t = sumTotals(Array.isArray(obj.entries) ? obj.entries : []);
           const fInfo = sumFocusMinutes(obj.focus);
+          const fitInfo = calcFitnessStats(obj.fitness);
           row = Object.assign({}, t, {
             water: num(obj.water),
             supps: obj.supps && typeof obj.supps === 'object' ? obj.supps : {},
             focus: fInfo.minutes,
             focusCount: fInfo.count,
+            weight: fitInfo.weightKg,
+            workout: fitInfo.totalCount,
+            workoutVolume: fitInfo.volume,
+            cardioMin: fitInfo.cardioMin,
           });
         }
       } catch (e) {

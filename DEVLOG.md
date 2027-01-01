@@ -4,6 +4,24 @@
 
 ---
 
+## 2027-01-01 — v0.18.1：统计日历接入「体重趋势」与「运动训练」指标维度
+
+- **迭代主题**：打通运动与健身模块的长期数据复盘闭环，在统计日历（月历 / 年度热力图 / 趋势折线图 / 单日详情）中新增「体重」与「运动」两个统计维度。
+- **GitHub 灵感来源**：
+  - [pyrochlore/obsidian-tracker](https://github.com/pyrochlore/obsidian-tracker)（MIT）：借鉴其体重趋势折线的紧凑自适应纵轴区间与最新/最低/最高摘要指标设计，让细微体重变化一目了然。
+  - Weight BMI Tracker（Obsidian 社区插件）：借鉴其支持 `kg` / `lb` 单位自动换算与按基准体重展示变化区间的交互思路。
+- **核心改动**：
+  - `main.js`：
+    - 扩展 `collectDailyTotals()` 同步提取 `weight`、`workout`、`workoutVolume`、`cardioMin`。
+    - 在 `buildMetrics()` 中按 `modules.fitness` 开关动态追加「体重（kg/lb）」与「运动（项）」指标。
+    - 增强 `CalendarModal`：`fmtMetric` 支持体重 1 位小数与 `kg`/`lb` 换算；`buildTrend` 为体重维度定制紧凑纵轴缩放与「最新 / 区间最低 / 区间最高」顶栏摘要；`level`/`levelLabel`/`renderLegend` 分别为体重与运动提供专属语义图例；点选单日详情区展示当日体重、训练项数、力量容量、有氧时长与逐条训练明细，并支持点击跳转当天笔记。
+  - `manifest.json`、`versions.json`、`ROADMAP.md`、`DEVLOG.md`：递增版本至 `0.18.1` 并更新演进台账。
+- **已知限制**：
+  - 体重基准参考线取自「个人档案 → 体重」，若未填写个人档案体重则仅展示实测曲线。
+- **发版状态**：发布 `0.18.1`（推送 tag `0.18.1` 触发 `.github/workflows/release.yml` 自动发版）。
+
+---
+
 ## 2026-12-31 — v0.18.0：运动与健身记录独立模块（Fitness Tracker）
 
 - **迭代主题**：上线「运动与健身（Fitness）」独立可开关模块，支持力量训练（动作/负重/组次/自动算容量）、有氧运动打卡与今日体重记录，所有数据本地随当日 `meal-log` 笔记保存。
