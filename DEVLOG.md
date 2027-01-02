@@ -4,6 +4,26 @@
 
 ---
 
+## 2027-01-02 — v0.18.2：习惯连续打卡天数（Streak）轻量展示
+
+- **迭代主题**：为「每日打卡」侧边栏卡片与统计日历「打卡（Dot-it）」卡片新增连续打卡天数（Streak）轻量徽章，增强正向激励反馈。
+- **GitHub 灵感来源**：
+  - [zoreet/habit-tracker (Habit Tracker 21)](https://github.com/zoreet/habit-tracker)（MIT）：借鉴其极简克制、完全继承主题变量的习惯展示方式与连胜追踪思路。
+  - Streakwise（Obsidian 社区插件）：借鉴其将当前连胜与历史最长连胜结合展示的清晰反馈设计。
+- **核心改动**：
+  - `main.js`：
+    - 新增纯函数 `calcHabitStreaks(dayMap, names, refDateStr)`，同时计算每条习惯的当前连胜（`current`）、历史最长连胜（`best`）与昨日待续标记（`pendingToday`：今日尚未打卡时温和保留截至昨天的连胜提示，打卡后即时 +1）。
+    - 新增 `MealJournalPlugin.computeHabitStreaks()`，使用 `cachedRead` 异步回溯近 90 天打卡记录，不阻塞面板首屏渲染。
+    - 增强 `renderHabit()`：每条习惯行右侧新增轻量连胜徽章，点击勾选/取消时原地即时刷新连胜数字。
+    - 增强 `CalendarModal.buildSupps()`：Dot-it 卡片头部同步展示 `🔥 X天` 当前连胜，并在悬浮提示中展示历史最长连胜；点击补卡或取消时实时重算。
+  - `styles.css`：新增 `.mj-ci-streak` / `.is-pending` 胶囊样式，适配深浅色主题与移动端窄屏。
+  - `manifest.json`、`versions.json`、`ROADMAP.md`、`DEVLOG.md`：递增版本至 `0.18.2` 并更新演进台账。
+- **已知限制**：
+  - 侧边栏连胜回溯上限为近 90 天以兼顾移动端性能；统计日历基于全量历史数据计算。
+- **发版状态**：发布 `0.18.2`（推送 tag `0.18.2` 触发 `.github/workflows/release.yml` 自动发版）。
+
+---
+
 ## 2027-01-01 — v0.18.1：统计日历接入「体重趋势」与「运动训练」指标维度
 
 - **迭代主题**：打通运动与健身模块的长期数据复盘闭环，在统计日历（月历 / 年度热力图 / 趋势折线图 / 单日详情）中新增「体重」与「运动」两个统计维度。

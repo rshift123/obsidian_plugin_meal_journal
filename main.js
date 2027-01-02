@@ -1975,6 +1975,56 @@ function hasFitnessData(raw) {
   return fit.weightKg != null || fit.workouts.length > 0;
 }
 
+/**
+ * 计算每个习惯截至 refDateStr 的当前连续打卡天数（Streak）与历史最长连胜。
+ * 当 refDateStr 当天尚未打卡时，从前一天起算并标记 pendingToday=true，提示用户今日打卡即可延续连胜。
+ */
+function calcHabitStreaks(dayMap, names, refDateStr) {
+  const ref = refDateStr || moment().format('YYYY-MM-DD');
+  const map = dayMap && typeof dayMap === 'object' ? dayMap : {};
+  const list = Array.isArray(names) ? names : [];
+  const res = {};
+
+  const isDoneOn = (ds, name) => {
+    const row = map[ds];
+    if (!row || typeof row !== 'object') return false;
+    const supps = row.supps && typeof row.supps === 'object' ? row.supps : row;
+    return !!supps[name];
+  };
+
+  const allDates = Object.keys(map)
+    .filter((d) => /^\d{4}-\d{2}-\d{2}$/.test(d))
+    .sort();
+
+  for (const name of list) {
+    const doneToday = isDoneOn(ref, name);
+    let prevStreak = 0;
+    for (let i = 1; i <= 366; i++) {
+      const ds = mdate(ref).subtract(i, 'days').format('YYYY-MM-DD');
+      if (isDoneOn(ds, name)) prevStreak += 1;
+      else break;
+    }
+    const current = doneToday ? prevStreak + 1 : prevStreak;
+    const pendingToday = !doneToday && prevStreak > 0;
+
+    let best = current;
+    let run = 0;
+    let lastDs = '';
+    for (const ds of allDates) {
+      if (!isDoneOn(ds, name)) continue;
+      if (lastDs && mdate(ds).diff(mdate(lastDs), 'days') === 1) {
+        run += 1;
+      } else {
+        run = 1;
+      }
+      if (run > best) best = run;
+      lastDs = ds;
+    }
+    res[name] = { current, best, prevStreak, pendingToday };
+  }
+  return res;
+}
+
 async function readDayPayload(app, plugin, dateStr) {
   const settings = plugin.settings || {};
   const base = {
@@ -5408,7 +5458,12 @@ class CalendarModal extends Modal {
       };
       const syncCount = () => {
         const c = countDays();
-        countEl.textContent = tr(`✓ ${c} 天`, `✓ ${c} ${c === 1 ? 'day' : 'days'}`);
+        const stInfo = calcHabitStreaks(this.data, [suppName], todayStr)[suppName] || { current: 0, best: 0 };
+        const streakTxt = stInfo.current > 0 ? tr(` · 🔥 ${stInfo.current}天`, ` · 🔥 ${stInfo.current}d`) : '';
+        countEl.textContent = tr(`✓ ${c} 天`, `✓ ${c} ${c === 1 ? 'day' : 'days'}`) + streakTxt;
+        if (stInfo.best > 0) {
+          countEl.title = tr(`当前连胜 ${stInfo.current} 天 · 历史最长 ${stInfo.best} 天`, `Current streak: ${stInfo.current}d · Best: ${stInfo.best}d`);
+        }
       };
 
       const paintDot = (btn, on, isFuture) => {
@@ -6888,6 +6943,29 @@ class MealDashboardView extends ItemView {
 
     const ciList = card.createDiv({ cls: 'mj-ci-list' });
     const stateMap = Object.assign({}, dayData.supps || {});
+    const streakMap = {};
+    const streakEls = {};
+
+    const paintStreakBadge = (name) => {
+      const el = streakEls[name];
+      if (!el || !el.isConnected) return;
+      const info = streakMap[name];
+      const on = !!stateMap[name];
+      const prev = info ? info.prevStreak : 0;
+      const cur = on ? prev + 1 : prev;
+      const pending = !on && prev > 0;
+      if (cur <= 0) {
+        el.textContent = '';
+        el.removeClass('is-visible', 'is-pending');
+        return;
+      }
+      el.textContent = tr(`🔥 ${cur}天`, `🔥 ${cur}d`);
+      el.addClass('is-visible');
+      el.toggleClass('is-pending', pending);
+      el.title = pending
+        ? tr(`已连续 ${cur} 天，今天打卡可延续连胜`, `${cur}-day streak — check in today to keep it alive`)
+        : tr(`已连续打卡 ${cur} 天`, `${cur}-day streak`);
+    };
 
     const syncCiBadge = () => {
       const namesNow = this.plugin.supplementNames();
@@ -6898,6 +6976,7 @@ class MealDashboardView extends ItemView {
 
     const renderCiRows = () => {
       ciList.empty();
+      for (const k of Object.keys(streakEls)) delete streakEls[k];
       const namesNow = this.plugin.supplementNames();
       if (!namesNow.length) {
         ciList.createDiv({
@@ -6911,6 +6990,9 @@ class MealDashboardView extends ItemView {
         const toggleBtn = row.createEl('button', { cls: 'mj-ci-toggle', attr: { type: 'button' } });
         const box = toggleBtn.createSpan({ cls: 'mj-ci-box', text: on ? '✓' : '' });
         toggleBtn.createSpan({ cls: 'mj-ci-name', text: name });
+        const streakEl = row.createSpan({ cls: 'mj-ci-streak' });
+        streakEls[name] = streakEl;
+        paintStreakBadge(name);
 
         toggleBtn.addEventListener('click', () => {
           this._habitChain = (this._habitChain || Promise.resolve())
@@ -6924,6 +7006,7 @@ class MealDashboardView extends ItemView {
               }
               row.classList.toggle('is-on', !!onNow);
               box.textContent = onNow ? '✓' : '';
+              paintStreakBadge(name);
               syncCiBadge();
             })
             .catch((err) => notify(tr('打卡失败：', 'Check-in failed: ') + errMsg(err), 5000));
@@ -6946,6 +7029,16 @@ class MealDashboardView extends ItemView {
     };
 
     renderCiRows();
+
+    // 异步回溯连胜天数，不阻塞面板首帧渲染
+    this.plugin
+      .computeHabitStreaks(curDate)
+      .then((res) => {
+        if (!card.isConnected) return;
+        Object.assign(streakMap, res || {});
+        for (const name of Object.keys(streakEls)) paintStreakBadge(name);
+      })
+      .catch(() => {});
 
     // Bencho 风格内联快速添加行
     const addRow = card.createDiv({ cls: 'mj-ci-add' });
@@ -8907,6 +9000,33 @@ class MealJournalPlugin extends Plugin {
     await writeDay(this.app, this.settings, ds, day);
     this.refreshDashboard();
     return fit;
+  }
+
+  /** 轻量回溯近 90 天打卡状态，计算每条习惯的当前连胜天数 */
+  async computeHabitStreaks(refDateStr) {
+    const names = this.supplementNames();
+    if (!names.length) return {};
+    const ref = refDateStr || moment().format('YYYY-MM-DD');
+    const dayMap = {};
+    for (let i = 0; i <= 90; i++) {
+      const ds = mdate(ref).subtract(i, 'days').format('YYYY-MM-DD');
+      const p = this.dayPath(ds);
+      const f = this.app.vault.getAbstractFileByPath(p);
+      if (!f || !(f instanceof TFile)) continue;
+      try {
+        const body = await this.app.vault.cachedRead(f);
+        const fence = body.match(/```meal-log\s*\r?\n([\s\S]*?)\r?\n```/);
+        if (fence) {
+          const obj = JSON.parse(fence[1]) || {};
+          if (obj.supps && typeof obj.supps === 'object') {
+            dayMap[ds] = { supps: obj.supps };
+          }
+        }
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    return calcHabitStreaks(dayMap, names, ref);
   }
 
   /* ---------------------- 云端收件箱拉取 ---------------------- */

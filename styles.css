@@ -5112,6 +5112,32 @@
   font-weight: 600;
 }
 
+.mj-dash .mj-ci-streak {
+  display: none;
+  flex: 0 0 auto;
+  padding: 1px 7px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--mj-accent) 14%, var(--mj-surface));
+  color: var(--mj-accent);
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  line-height: 1.5;
+  white-space: nowrap;
+  transition: opacity 150ms ease, background-color 150ms ease, color 150ms ease;
+}
+
+.mj-dash .mj-ci-streak.is-visible {
+  display: inline-flex;
+  align-items: center;
+}
+
+.mj-dash .mj-ci-streak.is-pending {
+  background: var(--mj-subtle);
+  color: var(--text-muted);
+  opacity: 0.82;
+}
+
 .mj-dash .mj-ci-rm {
   flex: 0 0 auto;
   display: inline-flex;
